@@ -4,20 +4,29 @@ import type { GameState } from '../domain'
 import { periodLabels } from './navigation'
 
 export function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const id = useId()
   const minimum = Math.min(...values),
     spread = Math.max(...values) - minimum || 1
   const points = values.map((value, index) =>
-    [1 + (index * 94) / Math.max(1, values.length - 1), 25 - ((value - minimum) * 21) / spread].join(
-      ',',
-    ),
+    [
+      1 + (index * 94) / Math.max(1, values.length - 1),
+      25 - ((value - minimum) * 21) / spread,
+    ].join(','),
   )
   return (
     <svg className="spark" viewBox="0 0 96 30" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor={color} stopOpacity=".22" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={'1,30 ' + points.join(' ') + ' 95,30'} fill={'url(#' + id + ')'} />
       <polyline
         points={points.join(' ')}
         fill="none"
         stroke={color}
-        strokeWidth="1.8"
+        strokeWidth="2"
         strokeLinejoin="round"
         strokeLinecap="round"
       />
@@ -41,7 +50,10 @@ export function PerformanceChart({ state }: { state: GameState }) {
     observer.observe(panel.current)
     return () => observer.disconnect()
   }, [])
-  const grouped = new Map<string, { label: string; revenue: number; profit: number }>()
+  const grouped = new Map<
+    string,
+    { label: string; year: number; revenue: number; profit: number }
+  >()
   state.reports
     .filter((report) => report.turn > 0)
     .forEach((report) => {
@@ -61,7 +73,7 @@ export function PerformanceChart({ state }: { state: GameState }) {
           : period === 'quarter'
             ? String(year).slice(-2) + '년 ' + Math.ceil(month / 3) + 'Q'
             : month + '월'
-      const row = grouped.get(key) || { label, revenue: 0, profit: 0 }
+      const row = grouped.get(key) || { label, year, revenue: 0, profit: 0 }
       grouped.set(key, {
         ...row,
         revenue: row.revenue + report.metrics.revenue,
@@ -70,18 +82,25 @@ export function PerformanceChart({ state }: { state: GameState }) {
     })
   const points = [...grouped.values()].slice(-8)
   const unit =
-    Math.max(...points.flatMap((row) => [Math.abs(row.revenue), Math.abs(row.profit)]), 0) >= 1000000
+    Math.max(...points.flatMap((row) => [Math.abs(row.revenue), Math.abs(row.profit)]), 0) >=
+    1000000
       ? 1000000
       : 1
   const maxValue = Math.max(1, ...points.flatMap((row) => [row.revenue / unit, row.profit / unit]))
   const magnitude = Math.pow(10, Math.floor(Math.log10(maxValue / 3)))
   const step = Math.ceil(maxValue / 3 / magnitude) * magnitude
-  const low = Math.min(0, Math.floor(Math.min(...points.map((row) => row.profit / unit)) / step) * step)
+  const low = Math.min(
+    0,
+    Math.floor(Math.min(...points.map((row) => Math.min(row.profit, row.revenue) / unit)) / step) *
+      step,
+  )
   const high = step * 3
   const left = 44
   const right = width - (period === 'month' ? 18 : 29)
   const x = points.map((_, index) =>
-    points.length === 1 ? (left + right) / 2 : left + (index * (right - left)) / (points.length - 1),
+    points.length === 1
+      ? (left + right) / 2
+      : left + (index * (right - left)) / (points.length - 1),
   )
   const labelStep = Math.max(
     1,
@@ -116,10 +135,7 @@ export function PerformanceChart({ state }: { state: GameState }) {
   return (
     <section className="panel performance" ref={panel}>
       <div className="panel-heading">
-        <div>
-          <div className="eyebrow">FINANCIAL PERFORMANCE</div>
-          <h3>재무 성과 추이</h3>
-        </div>
+        <h3>재무 성과 추이</h3>
         <div className="segmented" role="group" aria-label="차트 기간">
           {(['month', 'quarter', 'year'] as const).map((p, index) => (
             <button
@@ -194,11 +210,32 @@ export function PerformanceChart({ state }: { state: GameState }) {
                 </text>
               </g>
             ))}
+            {focus !== null && points[focus] && (
+              <line
+                x1={x[focus]}
+                x2={x[focus]}
+                y1={10}
+                y2={154}
+                stroke="var(--muted)"
+                strokeDasharray="4 4"
+              />
+            )}
             {series.map(({ key, y, path }, index) => (
               <g key={key}>
                 {index === 0 && (
                   <path
-                    d={path + ' L ' + x[x.length - 1] + ' ' + zeroY + ' L ' + x[0] + ' ' + zeroY + ' Z'}
+                    d={
+                      path +
+                      ' L ' +
+                      x[x.length - 1] +
+                      ' ' +
+                      zeroY +
+                      ' L ' +
+                      x[0] +
+                      ' ' +
+                      zeroY +
+                      ' Z'
+                    }
                     fill={'url(#' + id + ')'}
                   />
                 )}
@@ -214,7 +251,9 @@ export function PerformanceChart({ state }: { state: GameState }) {
                     key={row.label + i}
                     cx={x[i]}
                     cy={y[i]}
-                    r={i === focus ? 5 : 2.6}
+                    r={i === focus ? 5 : i === points.length - 1 ? 4 : 2.6}
+                    stroke={i === focus || i === points.length - 1 ? 'var(--panel)' : 'none'}
+                    strokeWidth="1.5"
                     fill={index === 0 ? 'var(--chart-purple)' : 'var(--green)'}
                   />
                 ))}
@@ -260,9 +299,31 @@ export function PerformanceChart({ state }: { state: GameState }) {
             })}
           </svg>
           {focus !== null && points[focus] && (
-            <div className="chart-tooltip">
-              {points[focus].label} · 매출 {points[focus].revenue.toLocaleString()} {units} · 영업이익{' '}
-              {points[focus].profit.toLocaleString()} {units}
+            <div
+              className="chart-tooltip"
+              style={{
+                left: Math.max(
+                  0,
+                  Math.min(width - 204, x[focus] > width / 2 ? x[focus] - 218 : x[focus] + 14),
+                ),
+              }}
+            >
+              <b>
+                {period === 'month' && points[focus].year + '년 '}
+                {points[focus].label}
+              </b>
+              <span>
+                매출{' '}
+                <strong>
+                  {points[focus].revenue.toLocaleString('ko-KR')} {units}
+                </strong>
+              </span>
+              <span>
+                영업이익{' '}
+                <strong>
+                  {points[focus].profit.toLocaleString('ko-KR')} {units}
+                </strong>
+              </span>
             </div>
           )}
         </div>

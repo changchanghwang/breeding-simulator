@@ -13,7 +13,8 @@ import {
   FolderOpen,
   GitBranch,
   Globe2,
-  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   Menu,
   Moon,
   Pause,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react'
 import { GameEngine, type GameState, type Scenario } from './domain'
+import { WorldClock } from './domain/world'
 import { GameSaves, type SaveSlot } from './storage'
 import { DesktopAI } from './storage/desktop'
 import { gameMaster } from './ai'
@@ -40,22 +42,6 @@ const ProviderSettings = lazy(async () => ({
   default: (await import('./ai/ProviderSettings')).ProviderSettings,
 }))
 
-const descriptions: Record<Page, string> = {
-  dashboard: '기업의 재무 성과와 주요 경영 안건을 확인하세요.',
-  reports: '결산 시점의 실적과 변동 요인을 살펴보세요.',
-  decisions: '안건을 검토하고 다음 경영 방침을 결정하세요.',
-  finance: '거래 원장과 재무제표에서 자금의 흐름을 추적하세요.',
-  divisions: '사업부별 수익성과 운영 지표를 확인하세요.',
-  people: '직원의 역량과 목표를 살펴보고 조직 운영을 결정하세요.',
-  market: '시장 환경과 경쟁사의 움직임을 비교하세요.',
-  research: '연구 과제의 진행 상황과 기술 자산을 확인하세요.',
-  projects: '담당자, 예산, 일정과 실행 위험을 관리하세요.',
-  assets: '기업이 보유한 자산과 설비 투자를 관리하세요.',
-  contracts: '계약 상대방과 지급 조건, 남은 의무를 확인하세요.',
-  documents: '시나리오 자료와 경영보고서를 열람하세요.',
-  history: '과거 사건과 결정을 살펴보고 새로운 경로로 분기하세요.',
-  settings: '화면, 게임 마스터와 저장된 세계를 관리하세요.',
-}
 const pageNames = navigation
   .flatMap((group) => [...group.items])
   .reduce((names, item) => ({ ...names, [item.id]: item.label }), {} as Record<Page, string>)
@@ -65,8 +51,11 @@ export default function App() {
     [state, setState] = useState<GameState>(() => example.frames.at(-1)!),
     [slot, setSlot] = useState<SaveSlot | null>(null)
   const [page, setPage] = useState<Page>('dashboard'),
-    [modal, setModal] = useState<null | 'saves' | 'new' | 'new-from-background' | 'ai' | 'auto' | 'branch' | 'inspect'>(null),
-    [menu, setMenu] = useState(false)
+    [modal, setModal] = useState<
+      null | 'saves' | 'new' | 'new-from-background' | 'ai' | 'auto' | 'branch' | 'inspect'
+    >(null),
+    [menu, setMenu] = useState(false),
+    [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState(() => {
       try {
         return localStorage.getItem('strata.theme') === 'light' ? 'light' : 'dark'
@@ -111,7 +100,7 @@ export default function App() {
     setBaseMenu(false)
     main.current?.scrollTo({ top: 0 })
     window.scrollTo(0, 0)
-    if (!targetId) {
+    if (!targetId || next === 'finance') {
       const previousFocus = document.activeElement
       requestAnimationFrame(() => {
         if (document.activeElement === previousFocus || document.activeElement === document.body)
@@ -135,9 +124,9 @@ export default function App() {
         requestAnimationFrame(() => menuButton.current?.focus())
       }
       if (event.key === 'Tab' && drawer) {
-        const buttons = Array.from(drawer.querySelectorAll<HTMLButtonElement>('button:enabled')).filter(
-          (button) => button.getClientRects().length,
-        )
+        const buttons = Array.from(
+          drawer.querySelectorAll<HTMLButtonElement>('button:enabled'),
+        ).filter((button) => button.getClientRects().length)
         const first = buttons[0],
           last = buttons.at(-1)
         if (event.shiftKey && document.activeElement === first) {
@@ -161,7 +150,11 @@ export default function App() {
     if (modal || !dialogOpener.current) return
     const opener = dialogOpener.current
     dialogOpener.current = null
-    if (opener.isConnected && opener.getClientRects().length && document.activeElement === document.body)
+    if (
+      opener.isConnected &&
+      opener.getClientRects().length &&
+      document.activeElement === document.body
+    )
       opener.focus({ preventScroll: true })
   }, [modal])
   useEffect(() => {
@@ -401,7 +394,7 @@ export default function App() {
     })
   }
   return (
-    <div className="app-layout">
+    <div className={'app-layout' + (collapsed ? ' collapsed' : '')}>
       {menu && (
         <button
           className="sidebar-shade"
@@ -421,7 +414,11 @@ export default function App() {
         aria-label="주메뉴"
       >
         <div className="sidebar-heading">
-          <button className="brand" onClick={() => navigate('dashboard')} aria-label="STRATA 대시보드">
+          <button
+            className="brand"
+            onClick={() => navigate('dashboard')}
+            aria-label="STRATA 대시보드"
+          >
             <img src="/strata.svg" alt="" />
             <span>STRATA</span>
           </button>
@@ -454,7 +451,7 @@ export default function App() {
                 ? slot.name === state.scenario.companyName
                   ? '내 워크스페이스'
                   : slot.name
-                : '세계 미리보기'}
+                : '예시 세계'}
             </small>
           </span>
           <ChevronDown size={13} />
@@ -474,11 +471,12 @@ export default function App() {
                 .map((item) => (
                   <button
                     key={item.id}
+                    title={collapsed ? item.label : undefined}
                     onClick={() => navigate(item.id)}
                     className={'nav-item' + (item.id === page ? ' active' : '')}
                     aria-current={item.id === page ? 'page' : undefined}
                   >
-                    <item.icon size={16} />
+                    <item.icon size={18} />
                     <span>{item.label}</span>
                     {item.id === 'decisions' && unread > 0 && <b>{unread}</b>}
                   </button>
@@ -487,18 +485,20 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button className="new-world" onClick={() => show('new')} disabled={busy}>
-            <Plus size={16} />새 시나리오
+          <button
+            className="new-world"
+            onClick={() => show('new')}
+            disabled={busy}
+            title="새 시나리오"
+          >
+            <Plus size={17} />
+            <span>새 시나리오</span>
           </button>
-          <div className="engine-status">
-            <i className="dot mint" />
-            엔진 온라인 <span>v1.0</span>
-          </div>
         </div>
       </aside>
-      <div className="workspace" inert={menu}>
+      <main className="workspace" inert={menu} ref={main}>
         <header className="topbar">
-          <div className="crumb">
+          <div className="page-heading">
             <button
               className="icon-btn mobile-menu"
               ref={menuButton}
@@ -511,17 +511,30 @@ export default function App() {
                 setMenu(true)
               }}
             >
-              <Menu size={17} />
+              <Menu size={20} />
             </button>
-            <LayoutDashboard size={15} />
-            <span>워크스페이스</span>
-            <ChevronRight size={12} />
-            <b>{pageNames[page]}</b>
+            <button
+              className="icon-plain toggle-nav"
+              aria-label={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              title={collapsed ? '사이드바 펼치기' : '사이드바 접기'}
+              aria-expanded={!collapsed}
+              aria-controls="workspace-navigation"
+              onClick={() => setCollapsed(!collapsed)}
+            >
+              {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+            </button>
+            <h1 tabIndex={-1}>{pageNames[page]}</h1>
           </div>
           <div className="topbar-actions">
             <span className="save-state">
               <span className={'dot ' + (busy || saveProblem ? 'apricot' : 'mint')} />
-              {busy ? '처리 중' : saveProblem ? '저장 확인 필요' : slot ? '자동 저장됨' : '미리보기'}
+              {busy
+                ? '처리 중'
+                : saveProblem
+                  ? '저장 확인 필요'
+                  : slot
+                    ? '자동 저장됨'
+                    : '미리보기'}
             </span>
             <i />
             <button
@@ -551,198 +564,203 @@ export default function App() {
               {unread > 0 && <b />}
             </button>
           </div>
-        </header>
-        <main className="main" ref={main}>
-          <div className="main-inner">
-            <div className="page-heading">
-              <div>
-                <h1 tabIndex={-1}>{pageNames[page]}</h1>
-                <p>{descriptions[page]}</p>
-                <small className="mobile-turn">
-                  {state.date} · TURN {state.turn}
-                </small>
-              </div>
-              <div className="turn-controls">
-                <span className="turn-badge">
-                  <CalendarDays size={14} />
-                  {state.date.replaceAll('-', '.')}
-                  <i />
-                  TURN {String(state.turn).padStart(2, '0')}
-                </span>
-                <div
-                  className="turn-control"
-                  onBlur={(event) => {
-                    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
-                      setBaseMenu(false)
-                  }}
-                >
-                  <button
-                    className="primary advance"
-                    disabled={(busy && !auto) || state.status === 'bankrupt'}
-                    title={
-                      state.status === 'bankrupt'
-                        ? '회생안을 승인하면 턴 진행을 재개할 수 있습니다.'
-                        : undefined
-                    }
-                    onClick={auto ? () => setAuto(false) : advance}
-                  >
-                    {auto ? (
-                      <Pause size={14} fill="currentColor" />
-                    ) : (
-                      <Play size={13} fill="currentColor" />
-                    )}
-                    {auto ? '자동 진행 중지' : busy ? '처리 중' : '다음 턴'}
+          <div className="turn-controls">
+            <span className="turn-badge" title={periodLabels[state.scenario.timeUnit] + ' 결산'}>
+              <CalendarDays size={16} />
+              <time dateTime={state.date}>{state.date.replaceAll('-', '.')}</time>
+              <i />
+              <span>TURN {String(state.turn).padStart(2, '0')}</span>
+            </span>
+            <div
+              className="turn-control"
+              onBlur={(event) => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                  setBaseMenu(false)
+              }}
+            >
+              <button
+                className="primary advance"
+                disabled={(busy && !auto) || state.status === 'bankrupt'}
+                title={
+                  state.status === 'bankrupt'
+                    ? '회생안을 승인하면 턴 진행을 재개할 수 있습니다.'
+                    : auto
+                      ? '진행 중지'
+                      : WorldClock.next(state).date + '까지 진행'
+                }
+                onClick={auto ? () => setAuto(false) : advance}
+              >
+                {auto ? (
+                  <Pause size={14} fill="currentColor" />
+                ) : (
+                  <Play size={13} fill="currentColor" />
+                )}
+                {auto ? '자동 진행 중지' : busy ? '처리 중' : '다음 턴'}
+              </button>
+              <button
+                className="turn-chevron"
+                ref={jump}
+                aria-label="턴 진행 옵션"
+                aria-expanded={baseMenu}
+                aria-controls={baseMenu ? 'turn-options' : undefined}
+                onClick={() => {
+                  setAuto(false)
+                  setBaseMenu(!baseMenu)
+                }}
+                disabled={busy}
+              >
+                <ChevronDown size={14} />
+              </button>
+              {baseMenu && (
+                <div className="turn-popover" id="turn-options">
+                  <button onClick={() => show('auto')}>
+                    <FastForward size={15} />
+                    자동 진행
                   </button>
-                  <button
-                    className="turn-chevron"
-                    ref={jump}
-                    aria-label="턴 진행 옵션"
-                    aria-expanded={baseMenu}
-                    aria-controls={baseMenu ? 'turn-options' : undefined}
-                    onClick={() => {
-                      setAuto(false)
-                      setBaseMenu(!baseMenu)
-                    }}
-                    disabled={busy}
-                  >
-                    <ChevronDown size={14} />
+                  <button onClick={() => show('saves')}>
+                    <FolderOpen size={15} />
+                    저장된 세계
                   </button>
-                  {baseMenu && (
-                    <div className="turn-popover" id="turn-options">
-                      <button onClick={() => show('auto')}>
-                        <FastForward size={15} />
-                        자동 진행
-                      </button>
-                      <button onClick={() => show('saves')}>
-                        <FolderOpen size={15} />
-                        저장된 세계
-                      </button>
-                    </div>
-                  )}
                 </div>
-              </div>
+              )}
             </div>
-            {error && (
-              <div className="error-banner" role="alert">
-                <span>{error}</span>
-                {saveProblem && slot && (
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => void work(() => openSave(slot))}
-                  >
-                    최신 저장 불러오기
-                  </button>
-                )}
-                <button className="icon-plain" aria-label="오류 닫기" onClick={() => setError('')}>
-                  <X size={15} />
-                </button>
-              </div>
-            )}
-            {(state.status === 'distressed' || state.status === 'bankrupt') && (
-              <div className="risk-strip">
-                <div>
-                  <b>{statusLabels[state.status]}</b>
-                  <p>만기 채무와 가용현금을 확인하고 재무 메뉴에서 구조조정안을 검토할 수 있습니다.</p>
-                </div>
-                {page !== 'finance' && (
-                  <button className="secondary" onClick={() => navigate('finance')}>
-                    {state.status === 'bankrupt' ? '회생안 작성' : '재무 확인'} <ArrowRight size={13} />
-                  </button>
-                )}
-              </div>
-            )}
-            {page === 'dashboard' ? (
-              <Dashboard
-                key={state.id}
-                state={state}
-                preview={!slot}
-                navigate={navigate}
-                onNew={() => show('new')}
-                busy={busy}
-              />
-            ) : page === 'decisions' ? (
-              <Decisions
-                key={state.id}
-                state={state}
-                approve={approve}
-                busy={busy}
-                focusedEvent={navigationTarget}
-                tab={decisionTab}
-                setTab={setDecisionTab}
-              />
-            ) : page === 'finance' ? (
-              <Finance state={state} approve={approve} busy={busy} />
-            ) : page === 'settings' ? (
-              <section className="panel settings">
-                <div className="eyebrow">WORKSPACE SETTINGS</div>
-                <h3>워크스페이스 설정</h3>
-                {[
-                  {
-                    icon: theme === 'dark' ? Moon : Sun,
-                    label: '화면 모드',
-                    value: theme === 'dark' ? '다크 모드' : '라이트 모드',
-                    action: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
-                  },
-                  {
-                    icon: Cpu,
-                    label: 'AI 게임 마스터',
-                    value:
-                      gameMaster.getSettings().provider === 'mock'
-                        ? '로컬 게임 마스터'
-                        : gameMaster.getSettings().provider,
-                    action: () => show('ai'),
-                  },
-                  {
-                    icon: Database,
-                    label: '저장 및 백업',
-                    value: desktop ? 'SQLite · 이 기기' : 'IndexedDB · 이 브라우저',
-                    action: () => show('saves'),
-                  },
-                  {
-                    icon: Globe2,
-                    label: '새로운 세계 만들기',
-                    value: '시나리오 생성',
-                    action: () => show('new'),
-                  },
-                  {
-                    icon: FastForward,
-                    label: '턴 자동 진행',
-                    value: periodLabels[state.scenario.timeUnit] + ' 결산',
-                    action: () => show('auto'),
-                  },
-                ].map(({ icon: Icon, label, value, action }) => (
-                  <button className="setting-row" key={label} onClick={action} disabled={busy}>
-                    <Icon size={18} />
-                    <b>{label}</b>
-                    <span>{value}</span>
-                    <ChevronRight size={15} />
-                  </button>
-                ))}
-              </section>
-            ) : page === 'reports' || page === 'documents' || page === 'history' ? (
-              <Records
-                key={page + state.id}
-                state={state}
-                page={page}
-                onInspect={inspect}
-                onBranch={branchDialog}
-                onNewFromBackground={busy ? undefined : () => show('new-from-background')}
-              />
-            ) : (
-              <Operations
-                openPlanEvent={(eventId) => navigate('decisions', eventId)}
-                selectedProjectId={page === 'projects' ? navigationTarget : undefined}
-                key={page + state.id}
-                state={state}
-                page={page}
-                approve={approve}
-                busy={busy}
-              />
-            )}
           </div>
-        </main>
-      </div>
+        </header>
+        <div className="main-inner">
+          {error && (
+            <div className="error-banner" role="alert">
+              <span>{error}</span>
+              {saveProblem && slot && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => void work(() => openSave(slot))}
+                >
+                  최신 저장 불러오기
+                </button>
+              )}
+              <button className="icon-plain" aria-label="오류 닫기" onClick={() => setError('')}>
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {(state.status === 'distressed' || state.status === 'bankrupt') && (
+            <div className="risk-strip">
+              <div>
+                <b>{statusLabels[state.status]}</b>
+                <p>
+                  만기 채무와 가용현금을 확인하고 재무 메뉴에서 구조조정안을 검토할 수 있습니다.
+                </p>
+              </div>
+              {page !== 'finance' && (
+                <button className="secondary" onClick={() => navigate('finance')}>
+                  {state.status === 'bankrupt' ? '회생안 작성' : '재무 확인'}{' '}
+                  <ArrowRight size={13} />
+                </button>
+              )}
+            </div>
+          )}
+          {page === 'dashboard' ? (
+            <Dashboard
+              key={state.id}
+              state={state}
+              preview={!slot}
+              navigate={navigate}
+              onNew={() => show('new')}
+              busy={busy}
+            />
+          ) : page === 'decisions' ? (
+            <Decisions
+              key={state.id}
+              state={state}
+              approve={approve}
+              busy={busy}
+              focusedEvent={navigationTarget}
+              tab={decisionTab}
+              setTab={setDecisionTab}
+            />
+          ) : page === 'finance' ? (
+            <Finance
+              state={state}
+              approve={approve}
+              busy={busy}
+              initialTab={
+                navigationTarget === 'income'
+                  ? '손익계산서'
+                  : navigationTarget === 'funding'
+                    ? '대출·지원금'
+                    : '재무상태표'
+              }
+            />
+          ) : page === 'settings' ? (
+            <section className="panel settings">
+              <h3>워크스페이스 설정</h3>
+              {[
+                {
+                  icon: theme === 'dark' ? Moon : Sun,
+                  label: '화면 모드',
+                  value: theme === 'dark' ? '다크 모드' : '라이트 모드',
+                  action: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+                },
+                {
+                  icon: Cpu,
+                  label: 'AI 게임 마스터',
+                  value:
+                    gameMaster.getSettings().provider === 'mock'
+                      ? '로컬 게임 마스터'
+                      : gameMaster.getSettings().provider,
+                  action: () => show('ai'),
+                },
+                {
+                  icon: Database,
+                  label: '저장 및 백업',
+                  value: desktop ? 'SQLite · 이 기기' : 'IndexedDB · 이 브라우저',
+                  action: () => show('saves'),
+                },
+                {
+                  icon: Globe2,
+                  label: '새로운 세계 만들기',
+                  value: '시나리오 생성',
+                  action: () => show('new'),
+                },
+                {
+                  icon: FastForward,
+                  label: '턴 자동 진행',
+                  value: periodLabels[state.scenario.timeUnit] + ' 결산',
+                  action: () => show('auto'),
+                },
+              ].map(({ icon: Icon, label, value, action }) => (
+                <button className="setting-row" key={label} onClick={action} disabled={busy}>
+                  <Icon size={18} />
+                  <b>{label}</b>
+                  <span>{value}</span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </section>
+          ) : page === 'reports' || page === 'documents' || page === 'history' ? (
+            <Records
+              key={page + state.id}
+              state={state}
+              page={page}
+              onDecide={(id) => navigate('decisions', id)}
+              onInspect={inspect}
+              onBranch={branchDialog}
+              onNewFromBackground={busy ? undefined : () => show('new-from-background')}
+            />
+          ) : (
+            <Operations
+              openPlanEvent={(eventId) => navigate('decisions', eventId)}
+              selectedProjectId={page === 'projects' ? navigationTarget : undefined}
+              key={page + state.id}
+              state={state}
+              page={page}
+              approve={approve}
+              busy={busy}
+            />
+          )}
+        </div>
+      </main>
       {notice && (
         <div className="toast" role="status">
           <CircleCheck size={17} />
@@ -807,8 +825,9 @@ export default function App() {
                   setModal(null)
                   navigate(
                     'decisions',
-                    state.events.findLast((event) => !event.resolved && event.severity === 'critical')
-                      ?.id,
+                    state.events.findLast(
+                      (event) => !event.resolved && event.severity === 'critical',
+                    )?.id,
                   )
                 }}
               >

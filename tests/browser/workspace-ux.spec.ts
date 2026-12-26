@@ -14,7 +14,9 @@ test('320px에서도 상단 상태와 턴 버튼이 온전히 보이고 메뉴�
       text.selectNodeContents(element.lastChild!)
       const box = element.getBoundingClientRect()
       const header = element.closest('header')!.getBoundingClientRect()
-      return text.getClientRects().length === 1 && box.top >= header.top && box.bottom <= header.bottom
+      return (
+        text.getClientRects().length === 1 && box.top >= header.top && box.bottom <= header.bottom
+      )
     }),
   ).toBe(true)
   expect(
@@ -46,7 +48,9 @@ test('320px에서도 상단 상태와 턴 버튼이 온전히 보이고 메뉴�
   await expect(opener).toBeFocused()
   await opener.click()
   await drawer.getByRole('button', { name: '기업 역사' }).click()
-  await expect(page.getByRole('heading', { name: '기업 역사', exact: true, level: 1 })).toBeFocused()
+  await expect(
+    page.getByRole('heading', { name: '기업 역사', exact: true, level: 1 }),
+  ).toBeFocused()
   await page.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight))
   await expect(opener).toBeInViewport()
   await opener.click()
@@ -92,4 +96,40 @@ test('차트의 글자와 터치 영역이 화면 폭을 따라가고 예시 세
   await expect(page.locator('.chart-tooltip')).toHaveCount(0)
   await page.getByRole('button', { name: '내 시나리오 만들기' }).click()
   await expect(page.getByRole('textbox', { name: '기업명', exact: true })).toBeVisible()
+})
+
+test('접은 사이드바에서도 지표와 보고서가 해당 장부와 안건을 바로 연다', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 740 })
+  await page.goto('/')
+  const nav = page.getByRole('navigation')
+  const home = nav.getByRole('button', { name: '경영 대시보드' })
+  const width = (await page.locator('.main-inner').boundingBox())!.width
+  await page.getByRole('button', { name: '사이드바 접기' }).click()
+  expect((await page.locator('.main-inner').boundingBox())!.width).toBeGreaterThan(width)
+  await page.locator('.kpi').filter({ hasText: '월간 매출' }).click()
+  await expect(page.getByRole('button', { name: '손익계산서', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await home.click()
+  await page.locator('.kpi').filter({ hasText: '가용현금' }).click()
+  await expect(page.getByRole('button', { name: '재무상태표', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await nav.getByRole('button', { name: '경영보고서' }).click()
+  await page.getByRole('button', { name: '이전 결산' }).click()
+  await expect(page.locator('.report-period')).toContainText('TURN 7')
+  await page.getByRole('button', { name: '다음 결산' }).click()
+  const review = page.getByRole('button', { name: /안건 검토$/ }).first()
+  const title = (await review.getAttribute('aria-label'))!.replace(/ 안건 검토$/, '')
+  await review.click()
+  await expect(page.locator('.agenda:focus')).toContainText(title)
+  await page.getByRole('button', { name: '사이드바 펼치기' }).click()
+  await expect(nav.getByRole('button', { name: /의사결정/ })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(page.getByRole('button', { name: '다음 턴', exact: true })).toBeInViewport()
+  expect((await page.locator('.main-inner').boundingBox())!.width).toBe(width)
 })

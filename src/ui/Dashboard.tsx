@@ -23,7 +23,10 @@ import {
   Wallet,
   Waves,
 } from 'lucide-react'
-import type { GameState, Metrics } from '../domain'
+import type { GameState } from '../domain'
+import { SupportPayments } from '../domain/support-payments'
+import { WorldClock } from '../domain/world'
+import { eventPriority } from './Decisions'
 import { PerformanceChart, Sparkline } from './Charts'
 import { categoryLabels, periodLabels, statusLabels, type Page } from './navigation'
 
@@ -61,8 +64,13 @@ export function Dashboard({
       .find((part) => part.type === 'currency')?.value ?? scenario.currency
   const pending = state.events
     .filter((event) => !event.resolved)
-    .slice()
     .reverse()
+    .sort((a, b) => eventPriority[b.severity] - eventPriority[a.severity])
+  const funding =
+    scenario.supportSchedules?.length || state.contracts.some((c) => c.kind === 'loan')
+  const upcomingSupport = SupportPayments.due(state, state.date, WorldClock.next(state).date)
+    .filter((receipt) => receipt.account === 'business')
+    .reduce((amount, receipt) => amount + receipt.amount, 0)
   const projects = state.projects.filter(
     (project) => project.status === 'active' || project.status === 'delayed',
   )
@@ -85,49 +93,70 @@ export function Dashboard({
     { label: '영업이익', key: 'operatingProfit', icon: Coins, color: 'mint' },
     { label: '임직원 수', key: 'employees', icon: UsersRound, color: 'apricot' },
   ] as const
+  const comparison = { day: '전일', week: '전주', month: '전월', quarter: '전분기' }[
+    scenario.timeUnit
+  ]
   return (
     <>
       <section className="world-banner" aria-label="현재 시뮬레이션 세계">
         <div className="world-content">
           <div className="world-label">
-            <span className="world-pip" /> SIMULATION WORLD{' '}
-            {preview && <span className="sample-tag">예시 세계</span>}
+            <h2>{scenario.companyName}</h2>
+            <span className="world-status">
+              <i
+                className={
+                  'dot ' +
+                  (state.status === 'operating'
+                    ? 'mint'
+                    : state.status === 'bankrupt'
+                      ? 'danger'
+                      : 'apricot')
+                }
+              />
+              {statusLabels[state.status]}
+            </span>
           </div>
-          <h2>{scenario.companyName}</h2>
           <div className="world-details">
+            {scenario.businessOperators && (
+              <span>
+                <UsersRound size={15} />
+                {scenario.founder} 사업장
+              </span>
+            )}
             <span>
-              <BriefcaseBusiness size={13} />
+              <BriefcaseBusiness size={15} />
               {scenario.industry}
             </span>
-            <i />
             <span>
-              <MapPin size={13} />
+              <MapPin size={15} />
               {scenario.region || scenario.country}
             </span>
-            <i />
             <span>
-              <Layers3 size={13} />
+              <Layers3 size={15} />
               {currentStage}
             </span>
           </div>
-          {preview && (
-            <button className="world-start" disabled={busy} onClick={onNew}>
-              내 시나리오 만들기 <ArrowRight size={14} />
-            </button>
-          )}
-        </div>
-        <div className="world-status">
-          <i
-            className={
-              'dot ' +
-              (state.status === 'operating'
-                ? 'mint'
-                : state.status === 'bankrupt'
-                  ? 'danger'
-                  : 'apricot')
-            }
-          />
-          {statusLabels[state.status]}
+          <div className="world-actions">
+            {preview ? (
+              <button className="world-start" disabled={busy} onClick={onNew}>
+                내 시나리오 만들기 <ArrowRight size={16} />
+              </button>
+            ) : (
+              <>
+                <button className="world-start" onClick={() => navigate('reports')}>
+                  {state.turn ? '최근 결산 보기' : '개시 보고서 보기'} <ArrowRight size={15} />
+                </button>
+                {!!funding && (
+                  <button className="world-funding" onClick={() => navigate('finance', 'funding')}>
+                    <Landmark size={15} />
+                    {upcomingSupport > 0
+                      ? '다음 턴 사업 지원금 ' + symbol + upcomingSupport.toLocaleString('ko-KR')
+                      : '대출·지원금 확인'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </section>
       <div className="kpi-grid">
@@ -142,7 +171,7 @@ export function Dashboard({
           const history = state.reports
             .filter((r) => r.turn > 0)
             .slice(-8)
-            .map((r) => r.metrics[key as keyof Metrics])
+            .map((r) => r.metrics[key])
           return (
             <button
               className={'kpi ' + color}
@@ -153,13 +182,28 @@ export function Dashboard({
                 value.toLocaleString('ko-KR') +
                 (key === 'employees' ? '명' : ' ' + scenario.currency)
               }
-              onClick={() => navigate(key === 'employees' ? 'people' : 'finance')}
+              onClick={() =>
+                key === 'employees'
+                  ? navigate('people')
+                  : navigate('finance', key === 'cash' ? 'balance' : 'income')
+              }
+              aria-label={
+                label +
+                ' ' +
+                value.toLocaleString('ko-KR') +
+                (key === 'employees'
+                  ? '명, 인사 및 조직 열기'
+                  : ' ' +
+                    scenario.currency +
+                    (key === 'cash' ? ', 재무상태표 열기' : ', 손익계산서 열기'))
+              }
             >
               <div className="kpi-label">
                 <span className="kpi-icon">
-                  <Icon size={15} />
+                  <Icon size={17} />
                 </span>
                 {label}
+                <ChevronRight size={15} />
               </div>
               <strong>
                 {key === 'employees' ? (
@@ -169,27 +213,44 @@ export function Dashboard({
                   </>
                 ) : (
                   <>
-                    {symbol}
+                    {scenario.currency !== 'KRW' && symbol}
                     <span>
                       {Math.abs(value) < 100000000 && Math.abs(value) >= 10000
                         ? amountFmt.format(value)
                         : fmt.format(value)}
                     </span>
+                    {scenario.currency === 'KRW' && <small>원</small>}
                   </>
                 )}
               </strong>
               <div className="kpi-footer">
-                <span className={difference > 0 ? 'positive' : difference < 0 ? 'negative' : 'neutral'}>
-                  <Trend size={12} />
-                  {previous === undefined || (key !== 'employees' && percent === null)
-                    ? '—'
-                    : (difference > 0 ? '+' : difference < 0 ? '−' : '') +
-                      (key === 'employees'
-                        ? Math.abs(difference) + '명'
-                        : percent!.toFixed(1) + '%')}{' '}
-                  <small>전기 대비</small>
+                <span
+                  className={difference > 0 ? 'positive' : difference < 0 ? 'negative' : 'neutral'}
+                >
+                  {previous === undefined ? (
+                    state.turn ? (
+                      '첫 결산'
+                    ) : (
+                      '시작 기준'
+                    )
+                  ) : (
+                    <>
+                      <Trend size={14} />
+                      {difference === 0
+                        ? '변동 없음'
+                        : (difference > 0 ? '+' : '−') +
+                          (key === 'employees'
+                            ? Math.abs(difference) + '명'
+                            : percent === null
+                              ? symbol + fmt.format(Math.abs(difference))
+                              : percent.toFixed(1) + '%')}
+                      <small>{comparison} 대비</small>
+                    </>
+                  )}
                 </span>
-                {history.length > 1 && <Sparkline values={history} color={'var(--' + color + '-ink)'} />}
+                {history.length > 1 && (
+                  <Sparkline values={history} color={'var(--' + color + '-ink)'} />
+                )}
               </div>
             </button>
           )
@@ -200,7 +261,6 @@ export function Dashboard({
         <section className="panel decision-brief">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">DECISION QUEUE</div>
               <h3>
                 결재 대기 <b className="count">{pending.length}</b>
               </h3>
@@ -245,9 +305,16 @@ export function Dashboard({
                     <Icon size={17} />
                   </span>
                   <span>
-                    <small>{categoryLabels[event.category]}</small>
                     <b>{event.title}</b>
+                    <small>
+                      {categoryLabels[event.category]} · {event.date.replaceAll('-', '.')}
+                    </small>
                   </span>
+                  {event.severity !== 'info' && (
+                    <span className={'severity ' + event.severity}>
+                      {event.severity === 'critical' ? '긴급' : '주의'}
+                    </span>
+                  )}
                   <ChevronRight size={14} />
                 </button>
               )
@@ -268,7 +335,6 @@ export function Dashboard({
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">WORLD SIGNALS</div>
               <h3>세계 동향</h3>
               <small className="muted">
                 {state.date} · {state.turn === 0 ? '시나리오 시작값' : '시뮬레이션 결과'}
@@ -317,15 +383,14 @@ export function Dashboard({
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">OPERATIONS</div>
               <h3>진행 중인 프로젝트</h3>
             </div>
             <button
-              className="icon-plain"
+              className="text-link"
               aria-label="프로젝트 전체 보기"
               onClick={() => navigate('projects')}
             >
-              <ChevronRight size={16} />
+              전체 보기 <ChevronRight size={13} />
             </button>
           </div>
           {projects.length ? (
@@ -337,7 +402,10 @@ export function Dashboard({
               >
                 <span>
                   <span>{project.name}</span>
-                  <b>{Math.round(project.progress)}%</b>
+                  <b>
+                    {project.status === 'delayed' && '지연 · '}
+                    {Math.round(project.progress)}%
+                  </b>
                 </span>
                 <progress max={100} value={project.progress} />
               </button>
@@ -353,7 +421,6 @@ export function Dashboard({
       <section className="panel balance-overview">
         <div className="panel-heading">
           <div>
-            <div className="eyebrow">BALANCE &amp; OUTLOOK</div>
             <h3>기업 재무 요약</h3>
           </div>
           <button className="text-link" onClick={() => navigate('finance')}>
@@ -371,9 +438,10 @@ export function Dashboard({
           }).map(([label, value]) => (
             <div key={label}>
               <small>{label}</small>
-              <b>
-                {symbol}
-                {fmt.format(value)}
+              <b title={value.toLocaleString('ko-KR') + ' ' + scenario.currency}>
+                {scenario.currency === 'KRW'
+                  ? fmt.format(value) + ' 원'
+                  : symbol + fmt.format(value)}
               </b>
             </div>
           ))}
@@ -388,7 +456,7 @@ export function Dashboard({
       <footer className="dashboard-foot">
         <span>
           <ShieldCheck size={13} />
-          엔진 검증 재무 데이터
+          시뮬레이션 데이터
         </span>
         <span>
           <FileText size={13} />
