@@ -22,6 +22,8 @@
 .operations-workspace .record > summary { scroll-margin-block-start: 70px; }
 .operations-workspace .record > summary > span:has(+ .push) { min-width: 0; }
 .operations-workspace .record summary small { overflow-wrap: anywhere; }
+.operations-workspace .record summary time { white-space: nowrap; }
+.operations-workspace .record summary b { word-break: keep-all; }
 .operations-workspace .record > p:last-child { margin-block-end: 10px; }
 .operations-workspace .search input { flex: 1; }
 .operations-workspace .search:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -101,19 +103,21 @@
 .finance-agreements { margin-top: 18px; }
 .finance-agreements h3 { margin-bottom: 10px; }
 
-.finance-context,
-.finance-context > div:first-child {
+.operation-control,
+.operation-control > div:first-child {
   display: flex;
   align-items: center;
   gap: 8px 14px;
   flex-wrap: wrap;
 }
-.finance-context { justify-content: space-between; }
-.finance-context > div:first-child { min-width: 0; flex: 1 1 14rem; }
-.finance-context > div:first-child b { font-size: 15px; font-weight: 620; }
-.finance-context > div:first-child span { font-size: 13px; color: var(--muted); }
-.finance-context .operation-control:has(form) { flex-basis: 100%; min-width: 0; }
-.finance-context .proposal-launcher button { flex-shrink: 0; }
+.operation-control { justify-content: space-between; }
+.operation-control > div:first-child { min-width: 0; flex: 1 1 14rem; }
+.operation-control > div:first-child b { font-size: 15px; font-weight: 620; }
+.operation-control > div:first-child span { font-size: 13px; color: var(--muted); }
+.operation-control > .action-form { flex-basis: 100%; min-width: 0; }
+.operation-control .proposal-launcher button { flex-shrink: 0; }
+.project-record summary .push { width: clamp(100px, 15vw, 220px); text-align: end; }
+.project-record summary progress { display: block; margin-top: 7px; }
 .finance-totals .panel strong { font-variant-numeric: tabular-nums; }
 .finance-totals .data-label { font-size: 13px; }
 .operations-workspace .loss { color: var(--red); }
@@ -208,14 +212,17 @@
 .decision-workspace .agenda .plan-warning { color: var(--red); font-size: 13px; }
 @media (max-width: 590px) {
   .operations-workspace .finance-tabs { gap: 4px; }
+  .project-record summary .icon-tile { display: none; }
 }
 @media (max-width: 720px) {
   .operations-workspace .finance-tabs button,
   .decision-workspace .tabs button { font-size: 13px; }
   .decision-workspace .directive form { grid-template-columns: minmax(0, 1fr); }
-  .finance-context > div:first-child { flex-basis: 100%; justify-content: space-between; }
-  .finance-context .operation-control { width: 100%; }
-  .finance-context .proposal-launcher select { flex: 1; }
+  .operation-control > div:first-child { flex-basis: 100%; justify-content: space-between; }
+  .operation-control .proposal-launcher { width: 100%; }
+  .operation-control .proposal-launcher select { flex: 1; }
+  .operation-control .proposal-launcher button:only-child { width: 100%; }
+  .project-record summary .push { width: 88px; }
   .decision-workspace .batch-summary { gap: 4px 8px; }
   .decision-workspace .batch-summary .text-link:has(+ span) { min-height: 32px; }
   .decision-workspace .batch-summary span { font-size: 12px; }

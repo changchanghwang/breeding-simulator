@@ -82,16 +82,20 @@ type ActionFormProps = {
   busy: boolean
 }
 
-export function ActionForm(props: ActionFormProps) {
+export function ActionForm({ summary, ...props }: ActionFormProps & { summary: string }) {
+  const { scenario } = props.state
   const [selected, setSelected] = useState(props.kinds[0])
   const restoreFocus = useRef(false)
   const [open, setOpen] = useState(
     props.state.status === 'bankrupt' && props.kinds.includes('restructure'),
   )
-  if (props.state.status === 'bankrupt' && !props.kinds.includes('restructure')) return null
   return (
     <div className="operation-control">
-      {open ? (
+      <div>
+        <b>{scenario.businessOperators ? scenario.founder + ' 사업자 장부' : scenario.companyName}</b>
+        <span>{summary}</span>
+      </div>
+      {props.state.status === 'bankrupt' && !props.kinds.includes('restructure') ? null : open ? (
         <OperationProposal {...props} initialKind={selected} onClose={() => {
           restoreFocus.current = true
           setOpen(false)
@@ -660,34 +664,24 @@ export function Finance({
           </div>
         ))}
       </div>
-      <div className="finance-context">
-        <div>
-          <b>
-            {state.scenario.businessOperators
-              ? state.scenario.founder + ' 사업자 장부'
-              : state.scenario.companyName}
-          </b>
-          <span>
-            {tab === '손익계산서' || tab === '현금흐름표'
-              ? report
-                ? report.startDate + ' ~ ' + report.date + ' 결산'
-                : state.date + ' 개시 기준'
-              : state.date + ' 기준'}{' '}
-            · {state.scenario.currency}
-          </span>
-        </div>
-        <ActionForm
-          key={state.status === 'bankrupt' ? 'recovery' : 'finance'}
-          state={state}
-          kinds={
-            state.status === 'bankrupt'
-              ? ['restructure']
-              : ['loan', 'equity', 'investment', 'dividend', 'restructure']
-          }
-          approve={approve}
-          busy={busy}
-        />
-      </div>
+      <ActionForm
+        key={state.status === 'bankrupt' ? 'recovery' : 'finance'}
+        summary={
+          (tab === '손익계산서' || tab === '현금흐름표'
+            ? report
+              ? report.startDate + ' ~ ' + report.date + ' 결산'
+              : state.date + ' 개시 기준'
+            : state.date + ' 기준') + ' · ' + state.scenario.currency
+        }
+        state={state}
+        kinds={
+          state.status === 'bankrupt'
+            ? ['restructure']
+            : ['loan', 'equity', 'investment', 'dividend', 'restructure']
+        }
+        approve={approve}
+        busy={busy}
+      />
       <section className="panel">
         <div className="tabs finance-tabs" role="group" aria-label="재무 자료">
           {[...Object.keys(sections), '거래 원장', '주주 명부', '대출·지원금'].map((k) => (
@@ -906,7 +900,13 @@ export function Operations({
     )
     return (
       <div className="stack operations-workspace">
-        <ActionForm state={state} kinds={['hire', 'delegate']} approve={approve} busy={busy} />
+        <ActionForm
+          summary={`재직 ${state.employees.filter((e) => e.status === 'active').length}명 · 휴직 ${state.employees.filter((e) => e.status === 'leave').length}명`}
+          state={state}
+          kinds={['hire', 'delegate']}
+          approve={approve}
+          busy={busy}
+        />
         <section className="panel">
           <div className="panel-heading">
             <div>
@@ -985,7 +985,13 @@ export function Operations({
   if (page === 'market')
     return (
       <div className="stack operations-workspace">
-        <ActionForm state={state} kinds={['acquisition']} approve={approve} busy={busy} />
+        <ActionForm
+          summary={`영업 중인 경쟁사 ${state.competitors.filter((c) => c.status === 'active').length}곳 · 시장 성장률 ${state.economy.marketGrowth.toFixed(1)}%`}
+          state={state}
+          kinds={['acquisition']}
+          approve={approve}
+          busy={busy}
+        />
         <section className="panel">
           <h3>경제 및 시장 지표</h3>
           <p className="muted">
@@ -1072,7 +1078,13 @@ export function Operations({
   if (page === 'divisions')
     return (
       <div className="stack operations-workspace">
-        <ActionForm state={state} kinds={['expansion']} approve={approve} busy={busy} />
+        <ActionForm
+          summary={`사업부 ${state.divisions.length}곳 · 가동 인원 ${state.divisions.reduce((sum, d) => sum + d.headcount, 0)}명`}
+          state={state}
+          kinds={['expansion']}
+          approve={approve}
+          busy={busy}
+        />
         {planRegister}
         <IndustryRegistry state={state} />
         {state.divisions.map((d) => (
@@ -1129,7 +1141,13 @@ export function Operations({
   if (page === 'assets')
     return (
       <div className="stack operations-workspace">
-        <ActionForm state={state} kinds={['asset', 'investment']} approve={approve} busy={busy} />
+        <ActionForm
+          summary={`총자산 ${money.format(state.metrics.assets)} · 재고 ${money.format(state.metrics.inventory)}`}
+          state={state}
+          kinds={['asset', 'investment']}
+          approve={approve}
+          busy={busy}
+        />
         {planRegister}
         <section className="panel">
           <h3>시설 및 자산 장부</h3>
@@ -1159,6 +1177,7 @@ export function Operations({
       <div className="stack operations-workspace">
         <ActionForm
           state={state}
+          summary={`유효 계약 ${state.contracts.filter((c) => c.status === 'active').length}건 · 전체 ${state.contracts.length}건`}
           kinds={['contract', 'contractChange', 'loan']}
           approve={approve}
           busy={busy}
@@ -1171,7 +1190,7 @@ export function Operations({
                 <span>
                   <b>{c.name}</b>
                   <small>
-                    {c.counterparty} · {c.start} — {c.end}
+                    {c.counterparty} · <time>{c.start}</time> — <time>{c.end}</time>
                   </small>
                 </span>
                 <span className="chip subtle push">{labels[c.status]}</span>
@@ -1201,6 +1220,7 @@ export function Operations({
   return (
     <div className="stack operations-workspace">
       <ActionForm
+        summary={`진행 중 ${projects.filter((p) => p.status === 'active').length}건 · 지연 ${projects.filter((p) => p.status === 'delayed').length}건`}
         state={state}
         kinds={
           page === 'research' ? ['research'] : ['project', 'research', 'expansion', 'asset', 'hire']
@@ -1210,7 +1230,7 @@ export function Operations({
       />
       <section className="panel" ref={projectList}>
         <h3>
-          프로젝트 포트폴리오 <b className="count">{projects.length}</b>
+          {page === 'research' ? '연구 과제' : '프로젝트 포트폴리오'} <b className="count">{projects.length}</b>
         </h3>
         {projects.map((p) => (
           <details className="record project-record" key={p.id} data-project-id={p.id}>
@@ -1221,15 +1241,15 @@ export function Operations({
               <span>
                 <b>{p.name}</b>
                 <small>
-                  {p.start} — {p.targetDate}
+                  <time>{p.start}</time> — <time>{p.targetDate}</time>
                 </small>
               </span>
               <span className="push">
                 {p.progress >= 100 && p.reviewStatus === 'pending' && p.status !== 'completed' ? '검수 대기' : labels[p.status]} · {Math.round(p.progress)}%
+                <progress max={100} value={p.progress} aria-label={p.name + ' 진행률'} />
               </span>
               <ChevronDown size={15} />
             </summary>
-            <progress max={100} value={p.progress} aria-label={p.name + ' 진행률'} />
             <dl className="property-grid">
               {Object.entries({
                 담당: state.employees.find((e) => e.id === p.ownerId)?.name || state.scenario.founder,
