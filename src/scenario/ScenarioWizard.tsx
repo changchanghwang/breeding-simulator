@@ -1,12 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
-  ClipboardList,
+  Building2,
+  ChevronRight,
   Database,
   FileUp,
+  Info,
   Layers3,
   LoaderCircle,
   Plus,
@@ -60,9 +62,9 @@ const terms: Record<string, string> = {
   includingGrace: '거치를 포함한 총기간',
 }
 const choices = [
-  { value: 'quick', label: '빠른 시작', summary: '핵심 조건으로 시작', icon: Zap },
-  { value: 'detail', label: '상세 설정', summary: '9단계 맞춤 설정', icon: SlidersHorizontal },
-  { value: 'story', label: '자유 입력', summary: '기업 배경을 문장으로', icon: WandSparkles },
+  { value: 'quick', label: '빠른 시작', summary: '업종별 추천값 사용', icon: Zap },
+  { value: 'detail', label: '상세 설정', summary: '9단계로 직접 설정', icon: SlidersHorizontal },
+  { value: 'story', label: '자유 입력', summary: '나와 회사의 이야기로 시작', icon: WandSparkles },
 ] as const
 type Mode = (typeof choices)[number]['value']
 type Update = (key: keyof Scenario, value: unknown, importedIndustry?: string) => void
@@ -758,6 +760,7 @@ export function ScenarioWizard({
   const [financialFacts, setFinancialFacts] = useState<OpeningFinancialFacts>({})
   const [statedEmployees, setStatedEmployees] = useState<number>()
   const [ownerChoice, setOwnerChoice] = useState('')
+  const [reviewSupport, setReviewSupport] = useState(false)
   const independent = phase === 'review' && draft.businessOperators !== undefined
   const beforeStory = useRef<Scenario | null>(null)
   const beforeStoryLocks = useRef(new Set<keyof Scenario>())
@@ -1001,7 +1004,9 @@ export function ScenarioWizard({
       'dialog[open] input:is([data-scenario-condition], [data-currency-input]):invalid',
     )
     if (invalid) {
-      invalid.closest('details')?.setAttribute('open', '')
+      document.querySelectorAll<HTMLDetailsElement>('dialog[open] details').forEach((group) => {
+        if (group.contains(invalid)) group.open = true
+      })
       invalid.reportValidity()
       const label = invalid.getAttribute('aria-label')
       setError(
@@ -1191,6 +1196,7 @@ export function ScenarioWizard({
         setStep(step + 1)
         return
       }
+      setReviewSupport(mode === 'story' && !!valid.supportSchedules?.length)
       setPhase('review')
     } catch (cause) {
       setError(
@@ -1202,10 +1208,49 @@ export function ScenarioWizard({
       setBusy(false)
     }
   }
+  const onReviewJump = (event: SyntheticEvent<HTMLButtonElement | HTMLSelectElement>) => {
+    const target = document.getElementById(event.currentTarget.value)
+    if (target instanceof HTMLDetailsElement) target.open = true
+    const heading = target instanceof HTMLDetailsElement ? target.querySelector('summary') : target
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView({ block: 'start' })
+  }
+  const reviewLinks = [
+    ...(mode === 'story' ? [
+      ['studio-evidence', '원문 금액'],
+      ...(independent ? [['studio-owner', '사업자별 배분']] : []),
+      ...(financialFacts.loan ? [['studio-loan', '대출 약정']] : []),
+      ...(reviewSupport ? [['studio-support', '지원금 일정']] : []),
+      ...(draft.operatingPlans?.length ? [['studio-plans', '시설과 운영']] : []),
+    ] : []),
+    ...(!independent || ownerChoice ? [
+      ['studio-opening', '시작 조건'],
+      ['studio-group-3', '기업과 자산'],
+      ['studio-group-4', '재무 조건'],
+      ...(mode !== 'story' ? [['studio-group-5', '인력과 조직']] : []),
+      ['studio-group-8', '산업별 조건'],
+    ] : []),
+    ['studio-economy', '경제 지표'],
+  ]
+  const reviewOptions =
+    phase === 'review'
+      ? [
+          draft.role,
+          draft.businessModel,
+          draft.country + ' · ' + draft.currency,
+          draft.legalForm,
+          Number.isFinite(draft.monthlyRevenue)
+            ? '월매출 ' + draft.monthlyRevenue.toLocaleString('ko-KR') + ' ' + draft.currency
+            : '',
+          draft.managementStyle,
+          draft.goals.join(' · '),
+          terms[draft.timeUnit] + ' · ' + draft.difficulty,
+          Object.keys(draft.industrySettings).length + '개 항목',
+        ]
+      : []
   return (
     <StudioDialog
       title={phase === 'review' ? '시나리오 검토' : '새 시뮬레이션'}
-      tag="SCENARIO STUDIO"
       icon={<Layers3 size={23} />}
       onClose={onClose}
       busy={busy}
@@ -1237,10 +1282,16 @@ export function ScenarioWizard({
           </button>
           <span className="studio-footnote">
             {phase === 'review'
-              ? '초기 조건 검토'
+              ? independent && !ownerChoice
+                ? '먼저 경영할 대표자를 선택해 주세요'
+                : draft.debt > 0 && draft.repaymentMethod === 'undecided'
+                  ? '대출 상환 방식 선택 필요'
+                  : '새로운 세계로 저장됩니다'
               : mode === 'detail'
-                ? step + 1 + ' / 9 단계'
-                : '초기 조건을 수정할 수 있습니다'}
+                ? step < steps.length - 1
+                  ? '다음 · ' + steps[step + 1]
+                  : '마지막 단계'
+                : '다음 화면에서 모든 조건을 수정할 수 있습니다'}
           </span>
           <button
             type="button"
@@ -1289,132 +1340,169 @@ export function ScenarioWizard({
             ))}
           </div>
           {mode === 'story' ? (
-            <section className="studio-section">
-              <h3 ref={screenHeading} tabIndex={-1}>
-                어떤 기업을 운영해 보고 싶으신가요?
-              </h3>
-              <p className="studio-muted">
-                기업명, 대표자와 역할, 주력 사업, 자본금·가용현금·부채, 직원 수와 경영 목표를 적어
-                주세요. 세계 경제는 선택한 국가·시작일의 공표 자료로 자동 설정됩니다. 자료가 없는
-                항목은 게임 가정으로 표시합니다.
-              </p>
-              {!story && currentBusiness?.companyBackground && (
-                <button
-                  type="button"
-                  className="studio-button"
-                  onClick={() => {
-                    importedBusiness.current = currentBusiness
-                    setStory(currentBusiness.companyBackground!)
-                    touched.current.clear()
-                    editedSettings.current.clear()
-                    setDraft({
-                      ...ScenarioCatalog.suggest(
-                        currentBusiness.industry,
-                        currentBusiness.currency,
-                      ),
-                      region: currentBusiness.region,
-                      startDate: currentBusiness.startDate,
-                      currency: currentBusiness.currency,
-                      country: currentBusiness.country,
-                      ...EconomicBaseline.at(
-                        currentBusiness.country,
-                        currentBusiness.startDate,
-                        currentBusiness.currency,
-                      ),
-                    })
-                  }}
-                >
-                  {currentBusiness.companyName}의 기존 배경 가져오기
-                </button>
-              )}
-              <label className="studio-button ghost studio-file-button">
-                <FileUp size={15} /> 배경 텍스트 파일 불러오기
-                <input
-                  type="file"
-                  accept=".txt,text/plain"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0]
-                    e.target.value = ''
-                    if (!file) return
-                    try {
-                      if (file.size > 16000)
-                        throw new Error('배경은 3,000자까지 불러올 수 있습니다.')
-                      const text = (await file.text()).trim()
-                      if (text.length > 3000 || !text || text.includes('\u0000'))
-                        throw new Error('내용이 있는 3,000자 이하의 텍스트 파일을 선택해 주세요.')
-                      importedBusiness.current = undefined
-                      setStory(text)
+            <section className="studio-section studio-setup">
+              <div className="studio-entry">
+                <div className="studio-actions story-actions">
+                  <h3 ref={screenHeading} tabIndex={-1}>
+                    나와 회사의 배경
+                  </h3>
+                  {!story && currentBusiness?.companyBackground && (
+                    <button
+                      type="button"
+                      className="studio-button"
+                      onClick={() => {
+                        importedBusiness.current = currentBusiness
+                        setStory(currentBusiness.companyBackground!)
+                        touched.current.clear()
+                        editedSettings.current.clear()
+                        setDraft({
+                          ...ScenarioCatalog.suggest(
+                            currentBusiness.industry,
+                            currentBusiness.currency,
+                          ),
+                          region: currentBusiness.region,
+                          startDate: currentBusiness.startDate,
+                          currency: currentBusiness.currency,
+                          country: currentBusiness.country,
+                          ...EconomicBaseline.at(
+                            currentBusiness.country,
+                            currentBusiness.startDate,
+                            currentBusiness.currency,
+                          ),
+                        })
+                      }}
+                    >
+                      {currentBusiness.companyName}의 기존 배경 가져오기
+                    </button>
+                  )}
+                  <label className="studio-button ghost studio-file-button">
+                    <FileUp size={15} /> 배경 텍스트 파일 불러오기
+                    <input
+                      type="file"
+                      accept=".txt,text/plain"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (!file) return
+                        try {
+                          if (file.size > 16000)
+                            throw new Error('배경은 3,000자까지 불러올 수 있습니다.')
+                          const text = (await file.text()).trim()
+                          if (text.length > 3000 || !text || text.includes('\u0000'))
+                            throw new Error(
+                              '내용이 있는 3,000자 이하의 텍스트 파일을 선택해 주세요.',
+                            )
+                          importedBusiness.current = undefined
+                          setStory(text)
+                          setError('')
+                        } catch (cause) {
+                          setError(
+                            cause instanceof Error
+                              ? cause.message
+                              : '배경 파일을 읽을 수 없습니다.',
+                          )
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="studio-muted">
+                  기업명, 대표자, 사업 내용, 보유 자금과 대출 조건 등 알고 계신 내용만 적어 주세요.
+                </p>
+                <div className="studio-field">
+                  <textarea
+                    aria-label="나와 회사의 배경"
+                    ref={storyInput}
+                    rows={4}
+                    maxLength={3000}
+                    value={story}
+                    onChange={(e) => {
+                      setStory(e.target.value)
                       setError('')
-                    } catch (cause) {
-                      setError(
-                        cause instanceof Error ? cause.message : '배경 파일을 읽을 수 없습니다.',
-                      )
+                    }}
+                    placeholder={
+                      '예: 회사명은 “바다랩”, 대표자는 김바다입니다. 직원 5명과 기업용 소프트웨어를 만듭니다. 자본금은 2억원, 가용현금은 1억5천만원이고 목표는 장기적인 기업 성장입니다.'
                     }
-                  }}
-                />
-              </label>
-              <label className="studio-field">
-                <span>나와 회사의 배경</span>
-                <textarea
-                  aria-label="나와 회사의 배경"
-                  ref={storyInput}
-                  rows={6}
-                  maxLength={3000}
-                  value={story}
-                  onChange={(e) => {
-                    setStory(e.target.value)
-                    setError('')
-                  }}
-                  placeholder={
-                    '예: 회사명은 “바다랩”, 대표자는 김바다입니다. 직원 5명과 기업용 소프트웨어를 만듭니다. 자본금은 2억원, 가용현금은 1억5천만원이고 목표는 장기적인 기업 성장입니다.'
-                  }
-                />
-              </label>
-              <small className="studio-count">{story.length.toLocaleString()} / 3,000</small>
-              <h3>기업을 운영할 곳과 시점</h3>
-              <div className="studio-form">
-                {fields[2]
-                  .filter((field) =>
-                    ['country', 'region', 'startDate', 'currency'].includes(field.key),
-                  )
-                  .map((field) => (
-                    <EditableField key={field.key} field={field} draft={draft} onUpdate={update} />
-                  ))}
+                  />
+                </div>
+                <small className="studio-count">{story.length.toLocaleString()} / 3,000</small>
+                <h4>지역과 시작일</h4>
+                <p className="studio-note story-note">
+                  <Info size={16} />
+                  세계 경제는 선택한 국가·시작일의 공표 자료로 자동 설정합니다. 자료가 없는 지표는
+                  게임 가정으로 표시합니다.
+                </p>
+                <div className="studio-form">
+                  {fields[2]
+                    .filter((field) =>
+                      ['country', 'region', 'startDate', 'currency'].includes(field.key),
+                    )
+                    .map((field) => (
+                      <EditableField
+                        key={field.key}
+                        field={field}
+                        draft={draft}
+                        onUpdate={update}
+                      />
+                    ))}
+                </div>
               </div>
               <EconomicConditions scenario={draft} onUpdate={update} />
             </section>
           ) : mode === 'quick' ? (
-            <section className="studio-section">
-              <h3 ref={screenHeading} tabIndex={-1}>
-                기업의 출발점
-              </h3>
-              <p className="studio-muted">
-                산업을 선택하면 업종에 맞는 인력·자금·운영 조건을 제안합니다.
-              </p>
-              <div className="studio-form">
-                {(
-                  [
-                    { key: 'companyName', label: '기업명' },
-                    { key: 'industry', label: '산업', options: industries },
-                    { key: 'role', label: '플레이어의 역할', options: roles },
-                    fields[2].find((entry) => entry.key === 'country')!,
-                    fields[2].find((entry) => entry.key === 'currency')!,
-                    { key: 'startDate', label: '시작일' },
-                    { key: 'cash', label: '가용현금', unit: draft.currency },
-                  ] as ScenarioField[]
-                ).map((field) => (
-                  <EditableField key={field.key} field={field} draft={draft} onUpdate={update} />
-                ))}
+            <section className="studio-section studio-setup">
+              <div className="studio-entry">
+                <h3 ref={screenHeading} tabIndex={-1}>
+                  기업 기본 정보
+                </h3>
+                <p className="studio-muted">
+                  산업을 선택하면 업종에 맞는 인력·자금·운영 조건을 제안합니다.
+                </p>
+                <div className="studio-form">
+                  {(
+                    [
+                      { key: 'companyName', label: '기업명' },
+                      { key: 'industry', label: '산업', options: industries },
+                      { key: 'role', label: '플레이어의 역할', options: roles },
+                      { key: 'cash', label: '가용현금', unit: draft.currency },
+                      ...fields[2].filter(({ key }) =>
+                        ['country', 'region', 'startDate', 'currency'].includes(key),
+                      ),
+                    ] as ScenarioField[]
+                  ).map((field) => (
+                    <EditableField key={field.key} field={field} draft={draft} onUpdate={update} />
+                  ))}
+                </div>
               </div>
               <EconomicConditions scenario={draft} onUpdate={update} />
             </section>
           ) : (
-            <section className="studio-section">
-              <div className="studio-progress" aria-label={'9단계 중 ' + (step + 1) + '단계'}>
+            <section className="studio-section studio-guided">
+              <ol className="studio-progress" aria-label={'9단계 중 ' + (step + 1) + '단계'}>
                 {steps.map((label, index) => (
-                  <span key={label} className={index <= step ? 'done' : ''} />
+                  <li key={label} aria-current={index === step ? 'step' : undefined}>
+                    {index < step ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError('')
+                          setStep(index)
+                        }}
+                      >
+                        <span>
+                          <Check size={14} />
+                        </span>
+                        {label}
+                      </button>
+                    ) : (
+                      <>
+                        <span>{index + 1}</span>
+                        {label}
+                      </>
+                    )}
+                  </li>
                 ))}
-              </div>
+              </ol>
               <div className="studio-step-title">
                 <span>
                   {step + 1} / {steps.length}단계
@@ -1434,491 +1522,566 @@ export function ScenarioWizard({
           )}
         </>
       ) : (
-        <section className="studio-section">
-          <div className="studio-summary">
-            <ClipboardList size={23} />
-            <div>
-              <h3 ref={screenHeading} tabIndex={-1}>
-                {draft.companyName}
-              </h3>
-              <p>
-                {draft.country}
-                {draft.region && ' · ' + draft.region} · {draft.industry} · {draft.startDate} 시작
-              </p>
+        <section className="studio-section studio-review">
+          <div className="studio-overview">
+            <div className="studio-summary">
+              <Building2 size={21} />
+              <div>
+                <h3 ref={screenHeading} tabIndex={-1}>
+                  {draft.companyName}
+                </h3>
+                <p>
+                  {draft.industry}
+                  <br />
+                  {draft.country}
+                  {draft.region && ' · ' + draft.region}
+                  <br />
+                  {draft.startDate} 시작
+                </p>
+              </div>
+            </div>
+            <div className="studio-jumps" role="group" aria-label="검토 항목 바로가기">
+              {reviewLinks.map(([id, label]) => (
+                <button key={id} type="button" aria-controls={id} value={id} onClick={onReviewJump}>
+                  {label}
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+              <select aria-label="검토 항목 바로가기" value="" onChange={onReviewJump}>
+                <option value="" disabled>검토 항목 바로가기</option>
+                {reviewLinks.map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
             </div>
           </div>
-          {mode === 'story' && (
-            <>
-              <h4>입력한 배경에서 확인한 금액</h4>
-              <dl className="studio-company-facts story-facts">
-                {(
-                  [
-                    ['자본금', financialFacts.capital],
-                    ['이미 사용한 자본금', financialFacts.spent],
+          <div className="studio-entry">
+            {mode === 'story' && (
+              <>
+                <h4 id="studio-evidence" tabIndex={-1}>
+                  입력한 배경에서 확인한 금액
+                </h4>
+                <dl className="studio-company-facts story-facts">
+                  {(
                     [
-                      financialFacts.cashBasis === 'capitalLessSpent'
-                        ? '자본금에서 지출을 뺀 잔액'
-                        : '명시한 가용현금',
-                      financialFacts.cashBasis === 'capitalOnly' ? undefined : financialFacts.cash,
-                    ],
-                    [
-                      '지출 후 남은 자본금',
-                      financialFacts.cashBasis === 'capitalLessSpent'
-                        ? undefined
-                        : financialFacts.remainingCapital,
-                    ],
-                    [combinedDebt !== undefined ? '사업자 합산 대출 잔액' : '대출 잔액', financialFacts.debt],
-                    ['토지 취득가', financialFacts.landPurchasePrice],
-                    ['공사 예정 총액', financialFacts.constructionBudget],
-                    ['지급한 공사비', financialFacts.constructionPaid],
-                  ] as const
-                )
-                  .filter(([label, value]) => value !== undefined || label === '대출 잔액')
-                  .map(([label, value]) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {value === undefined
-                          ? independent
-                            ? '전체 잔액 미기재'
-                            : '미기재'
-                          : value.toLocaleString('ko-KR') +
-                            ' ' +
-                            (beforeStory.current?.currency ?? draft.currency)}
-                      </dd>
-                    </div>
-                  ))}
-              </dl>
-              {financialFacts.constructionBudget !== undefined && (
-                <p className="studio-muted">
-                  공사 총액은 준공한 건물의 장부가나 대출 잔액으로 계상하지 않습니다.
-                </p>
-              )}
-              {independent && (
-                <section className="studio-scope" aria-label="독립 사업자 설정">
-                  <h4>이 세계에서 경영할 사업자</h4>
+                      ['자본금', financialFacts.capital],
+                      ['이미 사용한 자본금', financialFacts.spent],
+                      [
+                        financialFacts.cashBasis === 'capitalLessSpent'
+                          ? '자본금에서 지출을 뺀 잔액'
+                          : '명시한 가용현금',
+                        financialFacts.cashBasis === 'capitalOnly'
+                          ? undefined
+                          : financialFacts.cash,
+                      ],
+                      [
+                        '지출 후 남은 자본금',
+                        financialFacts.cashBasis === 'capitalLessSpent'
+                          ? undefined
+                          : financialFacts.remainingCapital,
+                      ],
+                      [
+                        combinedDebt !== undefined ? '사업자 합산 대출 잔액' : '대출 잔액',
+                        financialFacts.debt,
+                      ],
+                      ['토지 취득가', financialFacts.landPurchasePrice],
+                      ['공사 예정 총액', financialFacts.constructionBudget],
+                      ['지급한 공사비', financialFacts.constructionPaid],
+                    ] as const
+                  )
+                    .filter(([label, value]) => value !== undefined || label === '대출 잔액')
+                    .map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {value === undefined
+                            ? independent
+                              ? '전체 잔액 미기재'
+                              : '미기재'
+                            : value.toLocaleString('ko-KR') +
+                              ' ' +
+                              (beforeStory.current?.currency ?? draft.currency)}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+                {financialFacts.constructionBudget !== undefined && (
                   <p className="studio-muted">
-                    한 세계에서는 한 사업자의 장부를 관리합니다. 다른 사업자도 새 세계에서 같은
-                    브랜드 배경을 불러와 시작할 수 있습니다.
+                    공사 총액은 준공한 건물의 장부가나 대출 잔액으로 계상하지 않습니다.
                   </p>
-                  {!!draft.businessOperators?.length && (
-                    <dl className="studio-company-facts">
-                      {draft.businessOperators.map((name) => (
-                        <div key={name}>
-                          <dt>독립 사업자</dt>
-                          <dd>
-                            {name}
-                            {draft.industrySettings[name + ' 소유 필지'] &&
-                              ' · ' + draft.industrySettings[name + ' 소유 필지']}
-                            {draft.operatorProfiles?.[name] && (
-                              <small>{draft.operatorProfiles[name]}</small>
-                            )}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                  <label className="studio-field">
-                    <span>경영할 대표자</span>
-                    <select
-                      value={ownerChoice}
-                      onChange={(event) => chooseOwner(event.target.value)}
-                    >
-                      <option value="">대표자 선택</option>
-                      {draft.businessOperators?.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                      {(combinedDebt === undefined || !draft.businessOperators?.length) && <option value="__custom__">직접 입력</option>}
-                    </select>
-                  </label>
-                  {ownerChoice === '__custom__' && (
-                    <label className="studio-field">
-                      <span>대표자 이름</span>
-                      <input
-                        value={draft.founder}
-                        maxLength={180}
-                        onChange={(event) => update('founder', event.target.value)}
-                      />
-                    </label>
-                  )}
-                  {ownerChoice && (
-                    <>
-                      <p className="studio-muted">
-                        이 사업자에게 귀속되는 시작 금액을 입력해 주세요. 해당 금액이 없으면 0을
-                        입력하세요. 개인 명의 토지는 사업 장부에 반영할 금액만 적어 주세요.
-                      </p>
-                      {draft.businessOperators?.includes(draft.founder) && (
-                        <div className="studio-allocation">
-                          <h4>원문 금액 배분</h4>
-                          {financialFacts.capital !== undefined &&
-                            (financialFacts.remainingCapital ?? financialFacts.cash) !==
-                              undefined && (
-                              <button
-                                type="button"
-                                className="studio-button ghost"
-                                onClick={() => {
-                                  const template = ownerTemplate.current!
-                                  const names = draft.businessOperators!
-                                  const totals = {
-                                    capital: financialFacts.capital!,
-                                    cash: (financialFacts.cash ?? financialFacts.remainingCapital)!,
-                                  }
-                                  const balances = { ...template.operatorBalances }
-                                  names.forEach((name, i) => {
-                                    balances[name] = {
-                                      ...balances[name],
-                                      ...Object.fromEntries(
-                                        Object.entries(totals).map(([key, total]) => [
-                                          key,
-                                          Math.floor(total / names.length) +
-                                            Number(i < total % names.length),
-                                        ]),
-                                      ),
-                                    }
-                                  })
-                                  template.operatorBalances = balances
-                                  setDraft((previous) => ({
-                                    ...previous,
-                                    operatorBalances: balances,
-                                    ...balances[previous.founder],
-                                  }))
-                                  touched.current.add('capital')
-                                  touched.current.add('cash')
-                                  setError('')
-                                }}
-                              >
-                                자본금과 남은 현금을 균등 배분
-                              </button>
-                            )}
-                          <p className="studio-muted">
-                            원문이 두 사업자의 합계를 뜻하면 균등 배분이나 실제 소유주를 선택하세요.
-                            가용현금은 실제 통장 잔액으로 수정할 수 있습니다.
-                          </p>
-                          <div className="studio-form">
-                            {operatorBalances.map(({ key, label }) => {
-                              const total = {
-                                capital: financialFacts.capital,
-                                cash: financialFacts.cash ?? financialFacts.remainingCapital,
-                                debt: financialFacts.debt,
-                                land: financialFacts.landPurchasePrice,
-                              }[key]
-                              if (total === undefined) return null
-                              const names = draft.businessOperators!
-                              const book = ownerTemplate.current?.operatorBalances
-                              const equalShares = names.map(
-                                (_, i) =>
-                                  Math.floor(total / names.length) +
-                                  Number(i < total % names.length),
-                              )
-                              const sole = names.find((candidate) =>
-                                names.every(
-                                  (person) =>
-                                    book?.[person]?.[key] === (candidate === person ? total : 0),
-                                ),
-                              )
-                              const mode = names.every(
-                                (person, i) => book?.[person]?.[key] === equalShares[i],
-                              )
-                                ? 'split'
-                                : sole
-                                  ? 'owner:' + sole
-                                  : names.every((person) => book?.[person]?.[key] === 0)
-                                    ? 'off'
-                                    : key === 'debt' &&
-                                        names.every((person) => book?.[person]?.[key] === total)
-                                      ? 'each'
-                                      : ''
-                              return (
-                                <label className="studio-field" key={key}>
-                                  <span>{label} 배분</span>
-                                  <small>
-                                    원문 {total.toLocaleString('ko-KR')} {draft.currency}
-                                  </small>
-                                  <select
-                                    value={mode}
-                                    disabled={key === 'debt' && reuseDebt}
-                                    onChange={(event) => {
-                                      const choice = event.target.value
-                                      if (!ownerTemplate.current) return
-                                      const balances = { ...ownerTemplate.current.operatorBalances }
-                                      names.forEach((person, i) => {
-                                        const value =
-                                          choice === 'split'
-                                            ? equalShares[i]
-                                            : choice === 'each' || choice === 'owner:' + person
-                                              ? total
-                                              : choice
-                                                ? 0
-                                                : undefined
-                                        balances[person] = { ...balances[person], [key]: value }
-                                      })
-                                      ownerTemplate.current.operatorBalances = balances
-                                      setDraft((previous) => ({
-                                        ...previous,
-                                        operatorBalances: balances,
-                                        [key]: balances[previous.founder]?.[key] ?? NaN,
-                                      }))
-                                      touched.current.add(key)
-                                      setError('')
-                                    }}
-                                  >
-                                    <option value="">사업자별 직접 입력</option>
-                                    <option value="split">총액을 균등 배분</option>
-                                    {names.map((person) => (
-                                      <option key={person} value={'owner:' + person}>
-                                        {person}에게 전액 귀속
-                                      </option>
-                                    ))}
-                                    {key === 'debt' && combinedDebt === undefined && (
-                                      <option value="each">
-                                        각 사업자가 이 금액을 별도로 대출
-                                      </option>
-                                    )}
-                                    {key === 'land' && (
-                                      <option value="off">개인 소유로 유지</option>
-                                    )}
-                                  </select>
-                                </label>
-                              )
-                            })}
+                )}
+                {independent && (
+                  <section className="studio-scope" aria-label="독립 사업자 설정">
+                    <h4 id="studio-owner" tabIndex={-1}>
+                      이 세계에서 경영할 사업자
+                    </h4>
+                    <p className="studio-muted">
+                      한 세계에서 한 사업자의 장부를 관리합니다. 다른 사업자는 같은 배경으로 새
+                      세계를 만들어 운영하세요.
+                    </p>
+                    {!!draft.businessOperators?.length && (
+                      <dl className="studio-company-facts">
+                        {draft.businessOperators.map((name) => (
+                          <div key={name}>
+                            <dt>독립 사업자</dt>
+                            <dd>
+                              {name}
+                              {draft.industrySettings[name + ' 소유 필지'] &&
+                                ' · ' + draft.industrySettings[name + ' 소유 필지']}
+                              {draft.operatorProfiles?.[name] && (
+                                <small>{draft.operatorProfiles[name]}</small>
+                              )}
+                            </dd>
                           </div>
+                        ))}
+                      </dl>
+                    )}
+                    <label className="studio-field">
+                      <span>경영할 대표자</span>
+                      <select
+                        value={ownerChoice}
+                        onChange={(event) => chooseOwner(event.target.value)}
+                      >
+                        <option value="">대표자 선택</option>
+                        {draft.businessOperators?.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                        {(combinedDebt === undefined || !draft.businessOperators?.length) && (
+                          <option value="__custom__">직접 입력</option>
+                        )}
+                      </select>
+                    </label>
+                    {ownerChoice === '__custom__' && (
+                      <label className="studio-field">
+                        <span>대표자 이름</span>
+                        <input
+                          value={draft.founder}
+                          maxLength={180}
+                          onChange={(event) => update('founder', event.target.value)}
+                        />
+                      </label>
+                    )}
+                    {ownerChoice && (
+                      <>
+                        <p className="studio-muted">
+                          이 사업자에게 귀속되는 시작 금액을 입력해 주세요. 해당 금액이 없으면 0을
+                          입력하세요. 개인 명의 토지는 사업 장부에 반영할 금액만 적어 주세요.
+                        </p>
+                        {draft.businessOperators?.includes(draft.founder) && (
+                          <div className="studio-allocation">
+                            <h4>원문 금액 배분</h4>
+                            {financialFacts.capital !== undefined &&
+                              (financialFacts.remainingCapital ?? financialFacts.cash) !==
+                                undefined && (
+                                <button
+                                  type="button"
+                                  className="studio-button ghost"
+                                  onClick={() => {
+                                    const template = ownerTemplate.current!
+                                    const names = draft.businessOperators!
+                                    const totals = {
+                                      capital: financialFacts.capital!,
+                                      cash: (financialFacts.cash ??
+                                        financialFacts.remainingCapital)!,
+                                    }
+                                    const balances = { ...template.operatorBalances }
+                                    names.forEach((name, i) => {
+                                      balances[name] = {
+                                        ...balances[name],
+                                        ...Object.fromEntries(
+                                          Object.entries(totals).map(([key, total]) => [
+                                            key,
+                                            Math.floor(total / names.length) +
+                                              Number(i < total % names.length),
+                                          ]),
+                                        ),
+                                      }
+                                    })
+                                    template.operatorBalances = balances
+                                    setDraft((previous) => ({
+                                      ...previous,
+                                      operatorBalances: balances,
+                                      ...balances[previous.founder],
+                                    }))
+                                    touched.current.add('capital')
+                                    touched.current.add('cash')
+                                    setError('')
+                                  }}
+                                >
+                                  자본금과 남은 현금을 균등 배분
+                                </button>
+                              )}
+                            <p className="studio-muted">
+                              합산 금액이라면 배분 방식을 선택하거나 아래에 사업자의 실제 금액을
+                              입력하세요.
+                            </p>
+                            <div className="studio-form">
+                              {operatorBalances.map(({ key, label }) => {
+                                const total = {
+                                  capital: financialFacts.capital,
+                                  cash: financialFacts.cash ?? financialFacts.remainingCapital,
+                                  debt: financialFacts.debt,
+                                  land: financialFacts.landPurchasePrice,
+                                }[key]
+                                if (total === undefined) return null
+                                const names = draft.businessOperators!
+                                const book = ownerTemplate.current?.operatorBalances
+                                const equalShares = names.map(
+                                  (_, i) =>
+                                    Math.floor(total / names.length) +
+                                    Number(i < total % names.length),
+                                )
+                                const sole = names.find((candidate) =>
+                                  names.every(
+                                    (person) =>
+                                      book?.[person]?.[key] === (candidate === person ? total : 0),
+                                  ),
+                                )
+                                const mode = names.every(
+                                  (person, i) => book?.[person]?.[key] === equalShares[i],
+                                )
+                                  ? 'split'
+                                  : sole
+                                    ? 'owner:' + sole
+                                    : names.every((person) => book?.[person]?.[key] === 0)
+                                      ? 'off'
+                                      : key === 'debt' &&
+                                          names.every((person) => book?.[person]?.[key] === total)
+                                        ? 'each'
+                                        : ''
+                                return (
+                                  <label className="studio-field" key={key}>
+                                    <span>{label} 배분</span>
+                                    <small>
+                                      원문 {total.toLocaleString('ko-KR')} {draft.currency}
+                                    </small>
+                                    <select
+                                      value={mode}
+                                      disabled={key === 'debt' && reuseDebt}
+                                      onChange={(event) => {
+                                        const choice = event.target.value
+                                        if (!ownerTemplate.current) return
+                                        const balances = {
+                                          ...ownerTemplate.current.operatorBalances,
+                                        }
+                                        names.forEach((person, i) => {
+                                          const value =
+                                            choice === 'split'
+                                              ? equalShares[i]
+                                              : choice === 'each' || choice === 'owner:' + person
+                                                ? total
+                                                : choice
+                                                  ? 0
+                                                  : undefined
+                                          balances[person] = { ...balances[person], [key]: value }
+                                        })
+                                        ownerTemplate.current.operatorBalances = balances
+                                        setDraft((previous) => ({
+                                          ...previous,
+                                          operatorBalances: balances,
+                                          [key]: balances[previous.founder]?.[key] ?? NaN,
+                                        }))
+                                        touched.current.add(key)
+                                        setError('')
+                                      }}
+                                    >
+                                      <option value="">사업자별 직접 입력</option>
+                                      <option value="split">총액을 균등 배분</option>
+                                      {names.map((person) => (
+                                        <option key={person} value={'owner:' + person}>
+                                          {person}에게 전액 귀속
+                                        </option>
+                                      ))}
+                                      {key === 'debt' && combinedDebt === undefined && (
+                                        <option value="each">
+                                          각 사업자가 이 금액을 별도로 대출
+                                        </option>
+                                      )}
+                                      {key === 'land' && (
+                                        <option value="off">개인 소유로 유지</option>
+                                      )}
+                                    </select>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        <h4 className="studio-book-title">
+                          {draft.founder || '선택한 사업자'}의 개시 장부
+                        </h4>
+                        <div className="studio-form">
+                          {operatorBalances.map((field) => (
+                            <EditableField
+                              key={field.key}
+                              field={
+                                field.key === 'debt' && combinedDebt !== undefined
+                                  ? { ...field, max: combinedDebt }
+                                  : field
+                              }
+                              draft={draft}
+                              onUpdate={update}
+                              readOnly={field.key === 'debt' && reuseDebt}
+                            />
+                          ))}
                         </div>
-                      )}
-                      <div className="studio-form">
-                        {operatorBalances.map((field) => (
+                        {combinedDebt !== undefined && (
+                          <section
+                            className="studio-allocation"
+                            aria-label="사업자별 대출 배분 내역"
+                          >
+                            <h4>사업자별 개시 대출 잔액</h4>
+                            <p className="studio-muted">
+                              {reuseDebt
+                                ? '기존 세계에서 확정한 개시 배분을 이어받습니다.'
+                                : draft.businessOperators?.length === 2
+                                  ? '한 사업자의 잔액을 입력하면 합계에서 남은 금액을 다른 사업자에게 배분합니다.'
+                                  : '각 사업자의 잔액을 입력해 합산 대출액과 일치시켜 주세요.'}
+                            </p>
+                            <dl className="studio-company-facts">
+                              {draft.businessOperators?.map((name) => {
+                                const share = ownerTemplate.current?.operatorBalances?.[name]?.debt
+                                return (
+                                  <div key={name}>
+                                    <dt>{name}</dt>
+                                    <dd>
+                                      {share === undefined
+                                        ? '배분 전'
+                                        : share.toLocaleString('ko-KR') + ' ' + draft.currency}
+                                    </dd>
+                                  </div>
+                                )
+                              })}
+                              <div>
+                                <dt>약정 합계</dt>
+                                <dd>
+                                  {combinedDebt.toLocaleString('ko-KR')} {draft.currency}
+                                </dd>
+                              </div>
+                            </dl>
+                          </section>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )}
+                {financialFacts.loan && (
+                  <section className="studio-scope" data-loan-fields aria-label="대출 약정">
+                    <h4 id="studio-loan" tabIndex={-1}>
+                      대출 약정
+                    </h4>
+                    {draft.repaymentMethod === 'undecided' && draft.debt > 0 && (
+                      <p className="studio-note loan-reminder">
+                        <Info size={16} />
+                        균등상환의 세부 방식을 선택해 주세요. 원금균등과 원리금균등은 월 상환액이
+                        다릅니다.
+                      </p>
+                    )}
+                    <p className="studio-muted">
+                      계약 금리는 거치기간에도 적용됩니다. 첫 상환일은 시뮬레이션 시작일을 기준으로
+                      계산합니다.
+                    </p>
+                    <div className="studio-form">
+                      {fields[4]
+                        .filter(({ key }) => loanKeys.includes(key))
+                        .map((field) => (
                           <EditableField
                             key={field.key}
-                            field={field.key === 'debt' && combinedDebt !== undefined ? { ...field, max: combinedDebt } : field}
+                            field={field}
                             draft={draft}
                             onUpdate={update}
-                            readOnly={field.key === 'debt' && reuseDebt}
                           />
                         ))}
-                      </div>
-                      {combinedDebt !== undefined && (
-                        <section className="studio-allocation" aria-label="사업자별 대출 배분 내역">
-                          <h4>사업자별 개시 대출 잔액</h4>
-                          <p className="studio-muted">
-                            {reuseDebt ? '기존 세계에서 확정한 개시 배분을 이어받습니다.'
-                              : draft.businessOperators?.length === 2
-                                ? '한 사업자의 잔액을 입력하면 합계에서 남은 금액을 다른 사업자에게 배분합니다.'
-                                : '각 사업자의 잔액을 입력해 합산 대출액과 일치시켜 주세요.'}
-                          </p>
-                          <dl className="studio-company-facts">
-                            {draft.businessOperators?.map((name) => {
-                              const share = ownerTemplate.current?.operatorBalances?.[name]?.debt
-                              return <div key={name}><dt>{name}</dt>
-                                <dd>{share === undefined ? '배분 전' : share.toLocaleString('ko-KR') + ' ' + draft.currency}</dd></div>
-                            })}
-                            <div><dt>약정 합계</dt><dd>{combinedDebt.toLocaleString('ko-KR')} {draft.currency}</dd></div>
-                          </dl>
-                        </section>
-                      )}
-                    </>
-                  )}
-                </section>
-              )}
-              {financialFacts.loan && (
-                <section className="studio-scope" data-loan-fields aria-label="대출 약정">
-                  <h4>대출 약정</h4>
-                  <p className="studio-muted">
-                    계약 금리는 거치기간에도 적용됩니다. 첫 상환일은 시뮬레이션 시작일을 기준으로
-                    계산합니다.
-                  </p>
-                  <div className="studio-form">
-                    {fields[4]
-                      .filter(({ key }) => loanKeys.includes(key))
-                      .map((field) => (
-                        <EditableField
-                          key={field.key}
-                          field={field}
-                          draft={draft}
-                          onUpdate={update}
-                        />
-                      ))}
-                  </div>
-                </section>
-              )}
-              {!!draft.supportSchedules?.length && (
-                <SupportScheduleEditor
-                  draft={draft}
-                  onChange={(rows) => update('supportSchedules', rows)}
-                />
-              )}
-              {!!draft.operatingPlans?.length && (
-                <section className="studio-scope" aria-label="시설과 운영 일정">
-                  <h4>시설과 운영 일정</h4>
-                  {draft.operatingPlans.map((plan) => (
-                    <div key={plan.id} className="studio-plan-item">
-                      <strong>{plan.title}</strong>
-                      <p>{plan.detail}</p>
-                      {plan.period && <small>{plan.period}</small>}
-                      {draft.businessOperators && (
-                        <label className="studio-field">
-                          <span>{plan.title} 담당 사업자</span>
-                          <select
-                            value={plan.owner ?? ''}
-                            onChange={(event) =>
-                              update(
-                                'operatingPlans',
-                                draft.operatingPlans!.map((row) =>
-                                  row.id === plan.id
-                                    ? { ...row, owner: event.target.value || undefined }
-                                    : row,
-                                ),
-                              )
-                            }
-                          >
-                            <option value="">귀속 미정</option>
-                            {draft.businessOperators.map((person) => (
-                              <option key={person}>{person}</option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
                     </div>
-                  ))}
-                </section>
-              )}
-              {!draft.operatingPlans?.length &&
-                (draft.industrySettings['시설 완공 계획'] ||
-                  draft.industrySettings['입식 계획']) && (
-                  <div className="studio-plans">
-                    <h4>예정된 일정</h4>
-                    {['시설 완공 계획', '입식 계획']
-                      .filter((key) => draft.industrySettings[key])
-                      .map((key) => (
-                        <p key={key}>
-                          <strong>{key}</strong> {draft.industrySettings[key]}
-                        </p>
-                      ))}
-                    <p className="studio-muted">
-                      시작일의 완공 시설과 보유 개체에는 포함되지 않습니다. 이 일정은 계획으로
-                      보관됩니다.
-                    </p>
-                  </div>
+                  </section>
                 )}
-              {(!independent || ownerChoice) && (
-                <h4>
+                {reviewSupport && (
+                  <SupportScheduleEditor
+                    draft={draft}
+                    onChange={(rows) => update('supportSchedules', rows)}
+                  />
+                )}
+                {!!draft.operatingPlans?.length && (
+                  <section className="studio-scope" aria-label="시설과 운영 일정">
+                    <h4 id="studio-plans" tabIndex={-1}>
+                      시설과 운영 일정
+                    </h4>
+                    {draft.operatingPlans.map((plan) => (
+                      <div key={plan.id} className="studio-plan-item">
+                        <strong>{plan.title}</strong>
+                        <p>{plan.detail}</p>
+                        {plan.period && <small>{plan.period}</small>}
+                        {draft.businessOperators && (
+                          <label className="studio-field">
+                            <span>{plan.title} 담당 사업자</span>
+                            <select
+                              value={plan.owner ?? ''}
+                              onChange={(event) =>
+                                update(
+                                  'operatingPlans',
+                                  draft.operatingPlans!.map((row) =>
+                                    row.id === plan.id
+                                      ? { ...row, owner: event.target.value || undefined }
+                                      : row,
+                                  ),
+                                )
+                              }
+                            >
+                              <option value="">귀속 미정</option>
+                              {draft.businessOperators.map((person) => (
+                                <option key={person}>{person}</option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                )}
+                {!draft.operatingPlans?.length &&
+                  (draft.industrySettings['시설 완공 계획'] ||
+                    draft.industrySettings['입식 계획']) && (
+                    <div className="studio-plans">
+                      <h4>예정된 일정</h4>
+                      {['시설 완공 계획', '입식 계획']
+                        .filter((key) => draft.industrySettings[key])
+                        .map((key) => (
+                          <p key={key}>
+                            <strong>{key}</strong> {draft.industrySettings[key]}
+                          </p>
+                        ))}
+                      <p className="studio-muted">
+                        시작일의 완공 시설과 보유 개체에는 포함되지 않습니다. 이 일정은 계획으로
+                        보관됩니다.
+                      </p>
+                    </div>
+                  )}
+              </>
+            )}
+            {(!independent || ownerChoice) && (
+              <>
+                <h4 id="studio-opening" tabIndex={-1}>
                   {independent
                     ? (draft.founder || '선택한 사업자') + '의 시작 조건'
                     : '게임에 적용할 시작 조건'}
                 </h4>
-              )}
-            </>
-          )}
-          {(!independent || ownerChoice) && (
-            <dl className="studio-company-facts">
-              <div>
-                <dt>가용현금</dt>
-                <dd>
-                  {Number.isFinite(draft.cash)
-                    ? draft.cash.toLocaleString('ko-KR') + ' ' + draft.currency
-                    : '—'}
-                </dd>
-                {mode === 'story' && (
-                  <small>
-                    {!Number.isFinite(draft.cash)
-                      ? '입력 대기'
-                      : touched.current.has('cash')
-                        ? '직접 입력'
-                        : financialFacts.cashBasis === 'stated'
-                          ? '원문 명시'
-                          : financialFacts.cashBasis === 'capitalLessSpent'
-                            ? '자본금에서 지출 차감'
+                <dl className="studio-company-facts studio-opening">
+                  <div>
+                    <dt>가용현금</dt>
+                    <dd>
+                      {Number.isFinite(draft.cash)
+                        ? draft.cash.toLocaleString('ko-KR') + ' ' + draft.currency
+                        : '—'}
+                    </dd>
+                    {mode === 'story' && (
+                      <small>
+                        {!Number.isFinite(draft.cash)
+                          ? '입력 대기'
+                          : touched.current.has('cash')
+                            ? '직접 입력'
+                            : financialFacts.cashBasis === 'stated'
+                              ? '원문 명시'
+                              : financialFacts.cashBasis === 'capitalLessSpent'
+                                ? '자본금에서 지출 차감'
+                                : '게임 가정'}
+                      </small>
+                    )}
+                  </div>
+                  <div>
+                    <dt>부채</dt>
+                    <dd>
+                      {Number.isFinite(draft.debt)
+                        ? draft.debt.toLocaleString('ko-KR') + ' ' + draft.currency
+                        : '—'}
+                    </dd>
+                    {mode === 'story' && (
+                      <small>
+                        {!Number.isFinite(draft.debt)
+                          ? '입력 대기'
+                          : touched.current.has('debt')
+                            ? '직접 입력'
+                            : financialFacts.debt !== undefined
+                              ? '원문 명시'
+                              : '게임 가정'}
+                      </small>
+                    )}
+                  </div>
+                  <div>
+                    <dt>{mode === 'story' ? '직원 수 (대표 제외)' : '직원 수'}</dt>
+                    <dd>
+                      {Number.isFinite(draft.employees)
+                        ? draft.employees.toLocaleString('ko-KR') + '명'
+                        : '—'}
+                    </dd>
+                    {mode === 'story' && (
+                      <small>
+                        {touched.current.has('employees')
+                          ? '직접 입력'
+                          : statedEmployees !== undefined &&
+                              draft.employees === statedEmployees &&
+                              (!independent || statedEmployees === 0)
+                            ? '원문 인원 기준'
                             : '게임 가정'}
-                  </small>
-                )}
-              </div>
-              <div>
-                <dt>부채</dt>
-                <dd>
-                  {Number.isFinite(draft.debt)
-                    ? draft.debt.toLocaleString('ko-KR') + ' ' + draft.currency
-                    : '—'}
-                </dd>
-                {mode === 'story' && (
-                  <small>
-                    {!Number.isFinite(draft.debt)
-                      ? '입력 대기'
-                      : touched.current.has('debt')
-                        ? '직접 입력'
-                        : financialFacts.debt !== undefined
-                          ? '원문 명시'
-                          : '게임 가정'}
-                  </small>
-                )}
-              </div>
-              <div>
-                <dt>{mode === 'story' ? '직원 수 (대표 제외)' : '직원 수'}</dt>
-                <dd>
-                  {Number.isFinite(draft.employees)
-                    ? draft.employees.toLocaleString('ko-KR') + '명'
-                    : '—'}
-                </dd>
-                {mode === 'story' && (
-                  <small>
-                    {touched.current.has('employees')
-                      ? '직접 입력'
-                      : statedEmployees !== undefined &&
-                          draft.employees === statedEmployees &&
-                          (!independent || statedEmployees === 0)
-                        ? '원문 인원 기준'
-                        : '게임 가정'}
-                  </small>
-                )}
-              </div>
-            </dl>
-          )}
-          {(!independent || ownerChoice) && (
-            <p className="studio-muted">
-              {mode === 'story'
-                ? '원문에서 확인되지 않은 초기값은 게임 가정입니다. 아래 항목을 펼쳐 실제 조건으로 수정할 수 있습니다.'
-                : '기업의 자본과 인력을 확인하고, 아래 항목을 펼쳐 직접 수정할 수 있습니다. 경제지표를 직접 바꾸면 해당 수치는 시뮬레이션 가정으로 표시됩니다.'}
-            </p>
-          )}
-          {(mode === 'story' || draft.companyBackground) && (
-            <div className="studio-background">
-              <div>
-                <h4>나와 회사의 배경</h4>
-                {mode === 'story' && (
-                  <button type="button" className="studio-button ghost" onClick={returnToSetup}>
-                    배경 수정
-                  </button>
-                )}
-              </div>
-              <textarea
-                readOnly
-                aria-label="나와 회사의 배경"
-                rows={3}
-                value={draft.companyBackground ?? ''}
-              />
-            </div>
-          )}
-          <EconomicConditions scenario={draft} onUpdate={update} />
-          {(!independent || ownerChoice) &&
-            steps.map((label, index) => (
-              <details key={label} className="studio-group">
-                <summary>
-                  <ClipboardList size={16} />
-                  {label}
-                  <ChevronDown size={15} />
-                </summary>
-                <ScenarioStep
-                  index={index}
-                  draft={draft}
-                  update={update}
-                  questions={questions}
-                  currencyPinned={touched.current.has('currency')}
-                  showEconomy={false}
-                  scoped={independent}
-                  supportShown={mode === 'story' && !!draft.supportSchedules?.length}
-                  financeShown={mode === 'story' && !!financialFacts.loan}
+                      </small>
+                    )}
+                  </div>
+                </dl>
+                <p className="studio-muted">
+                  {mode === 'story'
+                    ? '원문에서 확인되지 않은 초기값은 게임 가정입니다. 아래 항목을 펼쳐 실제 조건으로 수정할 수 있습니다.'
+                    : '아래 항목을 펼쳐 수정하세요. 직접 바꾼 경제지표는 시뮬레이션 가정으로 표시됩니다.'}
+                </p>
+              </>
+            )}
+            {(!independent || ownerChoice) &&
+              steps.map((label, index) => (
+                <details
+                  key={label}
+                  id={'studio-group-' + index}
+                  className="studio-group review-group"
+                >
+                  <summary>
+                    {label}
+                    <small>{reviewOptions[index]}</small>
+                    <ChevronDown size={15} />
+                  </summary>
+                  <ScenarioStep
+                    index={index}
+                    draft={draft}
+                    update={update}
+                    questions={questions}
+                    currencyPinned={touched.current.has('currency')}
+                    showEconomy={false}
+                    scoped={independent}
+                    supportShown={reviewSupport}
+                    financeShown={mode === 'story' && !!financialFacts.loan}
+                  />
+                </details>
+              ))}
+            {(mode === 'story' || draft.companyBackground) && (
+              <div className="studio-background">
+                <div>
+                  <h4>나와 회사의 배경</h4>
+                  {mode === 'story' && (
+                    <button type="button" className="studio-button ghost" onClick={returnToSetup}>
+                      배경 수정
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  readOnly
+                  aria-label="나와 회사의 배경"
+                  rows={3}
+                  value={draft.companyBackground ?? ''}
                 />
-              </details>
-            ))}
+              </div>
+            )}
+            <div id="studio-economy" tabIndex={-1}>
+              <EconomicConditions scenario={draft} onUpdate={update} />
+            </div>
+          </div>
         </section>
       )}
     </StudioDialog>

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Scenario } from '../domain/schema'
 import type { SupportSchedule } from '../domain/support-payments'
@@ -11,15 +12,20 @@ export function SupportScheduleEditor({
   onChange: (rows: SupportSchedule[]) => void
 }) {
   const rows = draft.supportSchedules ?? []
+  const [addedId, setAddedId] = useState<string>()
   const people =
     draft.businessOperators ??
     [draft.founder, ...draft.cofounders.split(/[,·/]+/)].map((name) => name.trim()).filter(Boolean)
   return (
     <section className="studio-scope studio-support" aria-label="지원금 지급 일정">
-      <h4>지원금 지급 일정</h4>
+      <h4 id="studio-support" tabIndex={-1}>
+        지원금 지급 일정
+      </h4>
       <p className="studio-muted">
-        금액은 수령인 한 명의 월 지급액입니다. 원문에 단위와 지급일이 생략되면 만원 단위와 매월
-        1일을 제안합니다. 실제 약정에 맞게 변경할 수 있습니다.
+        금액은 1인당 월 지급액입니다. 단위와 지급일이 없으면 만 원 단위, 매월 1일로 제안합니다.
+        {draft.businessOperators &&
+          draft.founder &&
+          ' 이 세계에서는 ' + draft.founder + ' 님의 지급액만 반영합니다.'}
       </p>
       {rows.length > 1 && (
         <label className="studio-field">
@@ -50,7 +56,7 @@ export function SupportScheduleEditor({
           <details
             className="studio-group studio-schedule"
             key={row.id}
-            open={row.monthlyAmount === 0 || undefined}
+            open={row.id === addedId || undefined}
           >
             <summary>
               <span>
@@ -58,11 +64,18 @@ export function SupportScheduleEditor({
                   {row.program || '지원금'} · {index + 1}구간
                 </strong>
                 <small>
-                  {row.firstPayment || '첫 지급일 선택'}부터 {row.months || '—'}개월 ·{' '}
-                  {row.recipients.join(', ') || '수령인 선택'} 각각 월{' '}
-                  {row.monthlyAmount?.toLocaleString('ko-KR')} {draft.currency}
+                  {row.firstPayment || '첫 지급일 선택'} · {row.months || '—'}개월 ·{' '}
+                  {row.account === 'business' ? '사업용 계좌' : '개인 계좌'}
+                  <br />
+                  {row.recipients.join(', ') || '수령인 선택'}
                 </small>
               </span>
+              <b>
+                1인당 월{' '}
+                {Number.isFinite(row.monthlyAmount)
+                  ? row.monthlyAmount.toLocaleString('ko-KR') + ' ' + draft.currency
+                  : '미입력'}
+              </b>
               <ChevronDown size={16} />
             </summary>
             <div className="studio-form">
@@ -94,6 +107,7 @@ export function SupportScheduleEditor({
                   currency={draft.currency}
                   aria-label={'월 지급액 ' + (index + 1) + '구간'}
                   value={row.monthlyAmount}
+                  min={1}
                   required
                   onValueChange={(value) => change({ monthlyAmount: value ? Number(value) : NaN })}
                 />
@@ -125,10 +139,13 @@ export function SupportScheduleEditor({
               </label>
               <fieldset className="studio-recipients">
                 <legend>수령인</legend>
+                {!row.recipients.length && <p role="alert">수령인을 한 명 이상 선택해 주세요.</p>}
                 {[...new Set([...people, ...row.recipients])].map((person) => (
                   <label key={person}>
                     <input
                       type="checkbox"
+                      data-scenario-condition=""
+                      required={!row.recipients.length}
                       checked={row.recipients.includes(person)}
                       onChange={(e) =>
                         change({
@@ -156,11 +173,13 @@ export function SupportScheduleEditor({
       <button
         type="button"
         className="studio-button ghost"
-        onClick={() =>
+        onClick={() => {
+          const id = crypto.randomUUID()
+          setAddedId(id)
           onChange([
             ...rows,
             {
-              id: crypto.randomUUID(),
+              id,
               program: '지원금',
               firstPayment: draft.startDate,
               months: 12,
@@ -169,7 +188,7 @@ export function SupportScheduleEditor({
               account: 'personal',
             },
           ])
-        }
+        }}
       >
         지급 구간 추가
       </button>

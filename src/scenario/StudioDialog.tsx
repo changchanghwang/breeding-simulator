@@ -14,7 +14,7 @@ export function StudioDialog({
   compact = false,
 }: {
   title: string
-  tag: string
+  tag?: string
   icon: ReactNode
   children: ReactNode
   feedback?: ReactNode
@@ -44,7 +44,7 @@ export function StudioDialog({
         <header className="studio-header">
           <span className="studio-symbol">{icon}</span>
           <div>
-            <span className="studio-eyebrow">{tag}</span>
+            {tag && <span className="studio-eyebrow">{tag}</span>}
             <h2 id={heading}>{title}</h2>
           </div>
           <button

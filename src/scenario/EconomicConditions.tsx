@@ -1,3 +1,4 @@
+import { ChevronDown, Globe2 } from 'lucide-react'
 import type { Scenario } from '../domain/schema'
 import { EconomicBaseline } from './economic-baseline'
 
@@ -5,7 +6,7 @@ const indicators = [
   ['growthRate', '실질 GDP 성장률', '%'],
   ['inflation', '소비자물가 상승률', '%'],
   ['baseInterestRate', '기준금리', '%'],
-  ['exchangeRate', '미국 달러 1달러당 환율', ''],
+  ['exchangeRate', '환율 (1 USD)', ''],
 ] as const
 
 export function EconomicConditions({
@@ -33,6 +34,7 @@ export function EconomicConditions({
   return (
     <section className="studio-worldbank" aria-label="시작일 경제 여건">
       <div className="studio-bank-header">
+        <Globe2 size={17} />
         <h4>시작일 경제 여건</h4>
       </div>
       <p className="studio-muted">
@@ -40,45 +42,52 @@ export function EconomicConditions({
       </p>
       {indicators.map(([field, label, unit]) => {
         const value = scenario[field]
-        const source = scenario.sources.findLast((item) => item.field === field && item.value === value)
+        const source = scenario.sources.findLast(
+          (item) => item.field === field && item.value === value,
+        )
         const official =
           source && (EconomicBaseline.owns(source) || source.dataset?.startsWith('World Bank'))
         return (
           <div className="studio-record" key={field}>
-            <span>
-              <strong>{label}</strong>
+            <strong>{label}</strong>
+            {source ? (
+              <details className="studio-origin">
+                <summary>
+                  {official ? '공표 자료' : '사용자 제공 자료'} · {source.period ?? source.date}
+                  {source.estimated && ' · 추정'}
+                  <ChevronDown size={14} />
+                </summary>
+                <small>
+                  {[
+                    source.comparison,
+                    source.status,
+                    source.publishedAt && '발표 ' + source.publishedAt,
+                    source.dataset ?? source.title,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {official && source.source.startsWith('https://') && (
+                    <>
+                      {' · '}
+                      <a
+                        href={source.source}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={label + ' 공표 자료 원문'}
+                      >
+                        원문
+                      </a>
+                    </>
+                  )}
+                </small>
+              </details>
+            ) : (
               <small>
-                {source
-                  ? [
-                      official ? '공표 자료' : '사용자 제공 자료',
-                      source.period ?? source.date,
-                      source.comparison,
-                      source.status,
-                      source.estimated ? '추정' : '',
-                      source.publishedAt && '발표 ' + source.publishedAt,
-                      source.dataset ?? source.title,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : field === 'exchangeRate' && scenario.currency === 'USD' && value === 1
-                    ? '같은 통화 간 환산'
-                    : '시뮬레이션 가정'}
-                {official && source?.source.startsWith('https://') && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <a
-                      href={source.source}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={label + ' 공표 자료 원문'}
-                    >
-                      원문
-                    </a>
-                  </>
-                )}
+                {field === 'exchangeRate' && scenario.currency === 'USD' && value === 1
+                  ? '같은 통화 간 환산'
+                  : '시뮬레이션 가정'}
               </small>
-            </span>
+            )}
             <b className="studio-bank-value">
               {value === undefined || !Number.isFinite(value)
                 ? '미설정'
@@ -103,8 +112,8 @@ export function EconomicConditions({
         </button>
       )}
       <p className="studio-muted">
-        국가 단위 통계에는 발표 시차가 있습니다. 산업 성장률·경쟁 강도와 규제 환경은 상세 설정의
-        가정이며, 게임 시작 후 경제지표는 시뮬레이션으로 변합니다.
+        공표일과 통계 기준일은 다를 수 있습니다. 산업 성장률과 경쟁·규제 환경은 가정이며, 시작
+        후에는 경제지표도 시뮬레이션 결과입니다.
       </p>
     </section>
   )
