@@ -1057,7 +1057,16 @@ svg {
   padding-top: 12px;
 }
 .signal-line svg {
-  color: var(--green);
+  color: var(--apricot-ink);
+}
+.market-indices {
+  flex-wrap: wrap;
+  gap: 6px 20px;
+}
+.market-indices b {
+  margin-left: 4px;
+  color: var(--text);
+  font-weight: 550;
 }
 .project-preview {
   display: block;
@@ -1098,7 +1107,7 @@ progress::-webkit-progress-value {
 }
 .dashboard-foot {
   gap: 16px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--faint);
 }
 .dashboard-foot span {
@@ -1939,8 +1948,6 @@ th:last-child {
   }
   .topbar-actions {
     gap: 2px;
-  }
-  .topbar-actions {
     margin-right: -10px;
   }
   .dashboard-split {
@@ -2154,21 +2161,39 @@ th:last-child {
 }
 .balance-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
   gap: 16px;
   margin: 16px 0;
 }
 .balance-metrics small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 .balance-metrics b {
   display: block;
   margin-top: 5px;
-  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.04em;
+}
+@media (max-width: 590px) {
+  .balance-metrics {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .balance-metrics > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .balance-metrics b {
+    margin: 0 0 0 auto;
+    font-size: 15px;
+  }
 }
 .source-url {
   display: block;

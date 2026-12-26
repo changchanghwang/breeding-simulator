@@ -16,7 +16,6 @@ import {
   MapPin,
   Minus,
   Network,
-  Radio,
   ShieldCheck,
   Sparkles,
   UsersRound,
@@ -54,14 +53,14 @@ export function Dashboard({
     maximumFractionDigits: 0,
     useGrouping: 'always',
   })
+  const money = new Intl.NumberFormat('ko-KR', {
+    style: 'currency',
+    currency: scenario.currency,
+    currencyDisplay: 'narrowSymbol',
+    maximumFractionDigits: 0,
+  })
   const symbol =
-    new Intl.NumberFormat('ko-KR', {
-      style: 'currency',
-      currency: scenario.currency,
-      currencyDisplay: 'narrowSymbol',
-    })
-      .formatToParts(0)
-      .find((part) => part.type === 'currency')?.value ?? scenario.currency
+    money.formatToParts(0).find((part) => part.type === 'currency')?.value ?? scenario.currency
   const pending = state.events
     .filter((event) => !event.resolved)
     .reverse()
@@ -168,6 +167,11 @@ export function Dashboard({
           const difference = previous === undefined ? 0 : value - previous
           const percent = previous ? Math.abs((difference / previous) * 100) : null
           const Trend = difference > 0 ? ArrowUpRight : difference < 0 ? ArrowDownRight : Minus
+          const fullValue =
+            label +
+            ' ' +
+            value.toLocaleString('ko-KR') +
+            (key === 'employees' ? '명' : ' ' + scenario.currency)
           const history = state.reports
             .filter((r) => r.turn > 0)
             .slice(-8)
@@ -176,26 +180,21 @@ export function Dashboard({
             <button
               className={'kpi ' + color}
               key={key}
-              title={
-                label +
-                ' ' +
-                value.toLocaleString('ko-KR') +
-                (key === 'employees' ? '명' : ' ' + scenario.currency)
-              }
+              title={fullValue}
               onClick={() =>
                 key === 'employees'
                   ? navigate('people')
                   : navigate('finance', key === 'cash' ? 'balance' : 'income')
               }
               aria-label={
-                label +
-                ' ' +
-                value.toLocaleString('ko-KR') +
+                fullValue +
+                ', ' +
                 (key === 'employees'
-                  ? '명, 인사 및 조직 열기'
-                  : ' ' +
-                    scenario.currency +
-                    (key === 'cash' ? ', 재무상태표 열기' : ', 손익계산서 열기'))
+                  ? '인사 및 조직'
+                  : key === 'cash'
+                    ? '재무상태표'
+                    : '손익계산서') +
+                ' 열기'
               }
             >
               <div className="kpi-label">
@@ -375,9 +374,16 @@ export function Dashboard({
               </div>
             ))}
           </div>
-          <div className="signal-line">
-            <Radio size={14} />
-            {state.reports.at(-1)?.headline || '세계의 첫 회계기간이 시작되었습니다.'}
+          <div className="signal-line market-indices">
+            <span>
+              시장 성장률 <b>{state.economy.marketGrowth.toFixed(1)}%</b>
+            </span>
+            <span>
+              수요 지수 <b>{state.economy.demand.toFixed(2)}</b>
+            </span>
+            <span>
+              공급 지수 <b>{state.economy.supply.toFixed(2)}</b>
+            </span>
           </div>
         </section>
         <section className="panel">
@@ -438,17 +444,14 @@ export function Dashboard({
           }).map(([label, value]) => (
             <div key={label}>
               <small>{label}</small>
-              <b title={value.toLocaleString('ko-KR') + ' ' + scenario.currency}>
-                {scenario.currency === 'KRW'
-                  ? fmt.format(value) + ' 원'
-                  : symbol + fmt.format(value)}
-              </b>
+              <b>{money.format(value)}</b>
             </div>
           ))}
         </div>
         {!!state.reports.at(-1)?.risks.length && (
           <div className="signal-line">
             <BellRing size={14} />
+            {state.turn ? '최근 결산 위험 요인' : '초기 위험 요인'} ·{' '}
             {state.reports.at(-1)!.risks.join(' · ')}
           </div>
         )}

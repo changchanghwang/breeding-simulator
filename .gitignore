@@ -8,3 +8,11 @@ playwright-report/
 *.log
 
 .playwright-cli/
+
+# Local credentials and private worlds
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+STRATA-*.json
