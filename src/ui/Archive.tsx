@@ -5,12 +5,16 @@ import {
   BookOpenText,
   CalendarDays,
   Check,
+  ChartNoAxesCombined,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Files,
   FolderOpen,
   GitBranch,
   History,
+  ListChecks,
   Plus,
   Search,
   Upload,
@@ -118,7 +122,6 @@ export function SaveManager({
   return (
     <Dialog
       title={source ? '과거 시점에서 분기' : '저장된 세계'}
-      eyebrow="WORLD ARCHIVE"
       busy={busy}
       onClose={onClose}
       footer={
@@ -143,7 +146,7 @@ export function SaveManager({
           }}
         >
           <p>
-            <strong>{source.name}</strong>의 선택한 턴까지 복사해 새 세계를 만듭니다.
+            <strong>{source.name}</strong>의 턴 {chosenTurn}까지 복사합니다. 원래 세계는 유지됩니다.
           </p>
           <label className="field">
             기준 턴
@@ -155,7 +158,7 @@ export function SaveManager({
             >
               {turns.map((turn) => (
                 <option key={turn} value={turn}>
-                  턴 {turn}
+                  턴 {turn}{turn === source.turn ? ' · 최신' : turn === 0 ? ' · 시작' : ''}
                 </option>
               ))}
             </select>
@@ -253,15 +256,17 @@ export function SaveManager({
                 >
                   <b>
                     {save.name}
-                    {slot?.id === save.id && <Check size={13} aria-label="현재 세계" />}
+                    {slot?.id === save.id && <span className="chip current-world">현재 세계</span>}
                   </b>
                   <small>
-                    턴 {save.turn} ·{' '}
-                    {new Date(save.updatedAt).toLocaleString('ko-KR', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                      hour12: false,
-                    })}
+                    턴 {save.turn} · 저장{' '}
+                    <time dateTime={save.updatedAt}>
+                      {new Date(save.updatedAt).toLocaleString('ko-KR', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                        hour12: false,
+                      })}
+                    </time>
                   </small>
                 </button>
                 <button
@@ -312,12 +317,14 @@ export function Records({
   page,
   onInspect,
   onBranch,
+  onDecide,
   onNewFromBackground,
 }: {
   state: GameState
   page: Page
   onInspect: (turn: number) => Promise<void>
   onBranch: (turn: number) => void
+  onDecide?: (id: string) => void
   onNewFromBackground?: () => void
 }) {
   const [query, setQuery] = useState(''),
@@ -331,108 +338,148 @@ export function Records({
     currency: state.scenario.currency,
     maximumFractionDigits: 0,
   })
-  if (page === 'reports')
+  if (page === 'reports') {
+    if (!report)
+      return (
+        <div className="panel empty">
+          <BookOpenText size={26} />
+          <p>첫 턴을 마치면 경영보고서를 확인할 수 있습니다.</p>
+        </div>
+      )
+    const index = state.reports.indexOf(report)
+    const prior = state.reports[index - 1]
+    const next = state.reports[index + 1]
+    const events = state.events.filter((event) => report.events.includes(event.id))
+    const risks = report.risks.filter((risk) => !events.some((event) => event.title === risk))
+    const metrics = report.turn === 0
+      ? [['가용현금', 'cash'], ['총자산', 'assets'], ['총부채', 'liabilities']] as const
+      : [['매출', 'revenue'], ['영업이익', 'operatingProfit'], ['현금흐름', 'cashFlow']] as const
     return (
-      <div className="stack records-page">
-        {state.reports.length > 1 && (
-          <div className="toolbar-line">
-            <label className="field inline">
-              결산 기간
-              <select
-                value={selected}
-                onChange={(e) =>
-                  setSelected(e.target.value === 'latest' ? 'latest' : Number(e.target.value))
-                }
-              >
-                <option value="latest">최근 결산 · 턴 {state.reports.at(-1)?.turn ?? 0}</option>
-                {state.reports
-                  .slice()
-                  .reverse()
-                  .map((r) => (
+      <article className="stack records-page formal-report">
+        <section className="panel">
+          <div className="panel-heading report-heading">
+            <div>
+              <h2>
+                {state.scenario.companyName}{' '}
+                {report.turn === 0 ? '개시 보고서' : periodLabels[state.scenario.timeUnit] + ' 결산'}
+              </h2>
+              <div className="report-period">
+                <CalendarDays size={15} />
+                {report.startDate === report.date
+                  ? report.date
+                  : report.startDate + ' — ' + report.date}
+                <b>TURN {report.turn}</b>
+              </div>
+            </div>
+            {state.reports.length > 1 && (
+              <div className="report-switch">
+                <button className="secondary" aria-label="이전 결산" title="이전 결산"
+                  disabled={!prior} onClick={() => setSelected(prior.turn)}>
+                  <ChevronLeft size={17} />
+                </button>
+                <select
+                  aria-label="결산 기간"
+                  value={selected}
+                  onChange={(e) =>
+                    setSelected(e.target.value === 'latest' ? 'latest' : Number(e.target.value))
+                  }
+                >
+                  <option value="latest">최근 결산 · 턴 {state.reports.at(-1)?.turn}</option>
+                  {state.reports.slice().reverse().map((r) => (
                     <option key={r.id} value={r.turn}>
                       {r.date} · {r.turn === 0 ? '개시 보고' : '턴 ' + r.turn}
                     </option>
                   ))}
-              </select>
-            </label>
-          </div>
-        )}
-        {report ? (
-          <article className="panel formal-report">
-            <div className="eyebrow">MANAGEMENT REPORT</div>
-            <h2>
-              {state.scenario.companyName}{' '}
-              {report.turn === 0
-                ? '개시 보고서'
-                : periodLabels[state.scenario.timeUnit] + ' 경영보고서'}
-            </h2>
-            <div className="report-period">
-              <CalendarDays size={15} />
-              {report.startDate === report.date
-                ? report.date
-                : report.startDate + ' — ' + report.date}{' '}
-              <b>TURN {report.turn}</b>
-            </div>
-            <h3>{report.headline}</h3>
-            <p>{report.summary}</p>
-            <div className="summary-grid">
-              {(report.turn === 0
-                ? [
-                    ['가용현금', report.metrics.cash],
-                    ['총자산', report.metrics.assets],
-                    ['총부채', report.metrics.liabilities],
-                  ]
-                : [
-                    ['매출', report.metrics.revenue],
-                    ['영업이익', report.metrics.operatingProfit],
-                    ['현금흐름', report.metrics.cashFlow],
-                  ]
-              ).map(([k, v]) => (
-                <div key={k}>
-                  <small>{k}</small>
-                  <strong>{money.format(Number(v))}</strong>
-                </div>
-              ))}
-            </div>
-            <h4>{report.turn === 0 ? '경영 목표' : '실적 변동 요인'}</h4>
-            <ul>
-              {report.drivers.map((d, i) => (
-                <li key={i}>{d}</li>
-              ))}
-            </ul>
-            <h4>위험 요인</h4>
-            <ul>
-              {report.risks.length ? (
-                report.risks.map((d, i) => <li key={i}>{d}</li>)
-              ) : (
-                <li>특별 위험 보고가 없습니다.</li>
-              )}
-            </ul>
-            {report.events.length > 0 && (
-              <>
-                <h4>관련 사건</h4>
-                <ul>
-                  {report.events.map((id) => (
-                    <li key={id}>{state.events.find((e) => e.id === id)?.title || id}</li>
-                  ))}
-                </ul>
-              </>
+                </select>
+                <button className="secondary" aria-label="다음 결산" title="다음 결산"
+                  disabled={!next} onClick={() => setSelected(next === state.reports.at(-1) ? 'latest' : next.turn)}>
+                  <ChevronRight size={17} />
+                </button>
+              </div>
             )}
-          </article>
-        ) : (
-          <div className="panel empty">
-            <BookOpenText size={26} />
-            <p>첫 턴을 마치면 경영보고서를 확인할 수 있습니다.</p>
           </div>
-        )}
-      </div>
+          <div className="summary-grid">
+            {metrics.map(([label, key]) => {
+              const amount = report.metrics[key]
+              const change = prior?.turn ? amount - prior.metrics[key] : undefined
+              return (
+                <div key={key}>
+                  <small>{label}</small>
+                  <strong>{money.format(amount)}</strong>
+                  {change !== undefined && (
+                    <small className="report-change">직전 대비{' '}
+                      <b className={change > 0 ? 'increase' : change < 0 ? 'decrease' : ''}>
+                        {change === 0 ? '변동 없음' : (change > 0 ? '+' : '') + money.format(change)}
+                      </b>
+                    </small>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {!events.some((event) => event.title === report.headline) && <h3>{report.headline}</h3>}
+          <p>{report.summary}</p>
+        </section>
+        <div className="report-details">
+          <section className="panel">
+            <h3><ChartNoAxesCombined size={19} />{report.turn === 0 ? '경영 목표' : '실적 변동 요인'}</h3>
+            <ul>
+              {report.drivers.map((driver, i) => (
+                <li key={i}>{driver}</li>
+              ))}
+            </ul>
+            <button className="secondary" onClick={() => onInspect(report.turn)}>
+              <History size={15} />이 시점의 장부와 운영 현황
+            </button>
+          </section>
+          <section className="panel">
+            <h3><ListChecks size={19} />{report.turn === 0 ? '개시 조건과 안건' : '위험 요인과 관련 안건'}</h3>
+            {risks.map((risk, i) => <p key={i}>{risk}</p>)}
+            {!risks.length && !events.length && <p>보고된 위험이나 안건이 없습니다.</p>}
+            {events.map((event) => (
+              <div className="report-event" key={event.id}>
+                <div>
+                  <span className={event.severity}>
+                    {event.severity === 'critical' ? '긴급' : event.severity === 'warning' ? '주의' : '안내'}
+                  </span>
+                  <b>{event.title}</b>
+                </div>
+                <p>{event.description}</p>
+                {event.resolved ? (
+                  <small>현재 처리 완료{event.response && ' · ' + event.response}</small>
+                ) : (
+                  <button className="secondary" onClick={() => onDecide?.(event.id)}
+                    disabled={!onDecide} aria-label={event.title + ' 안건 검토'}>
+                    안건 검토 <ArrowRight size={15} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </section>
+        </div>
+      </article>
     )
+  }
   if (page === 'documents')
     return (
       <div className="stack records-page">
         <section className="panel">
-          <div className="eyebrow">SCENARIO DOSSIER</div>
-          <h3>시나리오 원본</h3>
+          <div className="panel-heading dossier-heading">
+            <h3>시나리오 원본</h3>
+            <div className="button-row">
+              {state.scenario.companyBackground && (
+                <button className="secondary" onClick={() => document.getElementById('company-story')?.focus()}>
+                  기업 배경
+                </button>
+              )}
+              <button className="secondary" onClick={() => document.getElementById('data-sources')?.focus()}>
+                자료 출처
+              </button>
+              <button className="secondary" onClick={() => document.getElementById('archived-reports')?.focus()}>
+                보고서 {state.reports.length}건
+              </button>
+            </div>
+          </div>
           <dl className="property-grid">
             {Object.entries({
               기업명: state.scenario.companyName,
@@ -528,7 +575,7 @@ export function Records({
           )}
           {state.scenario.companyBackground && (
             <>
-              <h4>대표와 기업의 배경</h4>
+              <h4 id="company-story" tabIndex={-1}>대표와 기업의 배경</h4>
               <p className="company-background">{state.scenario.companyBackground}</p>
               <button
                 type="button"
@@ -542,8 +589,7 @@ export function Records({
           )}
         </section>
         <section className="panel">
-          <div className="eyebrow">SOURCE REGISTER</div>
-          <h3>시나리오 자료 출처</h3>
+          <h3 id="data-sources" tabIndex={-1}>시나리오 자료 출처</h3>
           <DataTable
             mobileRecords
             numericColumns={[3, 4]}
@@ -607,8 +653,7 @@ export function Records({
           )}
         </section>
         <section className="panel">
-          <div className="eyebrow">REPORT ARCHIVE</div>
-          <h3>보고서 보관함</h3>
+          <h3 id="archived-reports" tabIndex={-1}>보고서 보관함</h3>
           {state.reports
             .slice()
             .reverse()
@@ -625,6 +670,9 @@ export function Records({
                   <ChevronDown size={15} />
                 </summary>
                 <p>{r.summary}</p>
+                <button className="secondary" onClick={() => onInspect(r.turn)}>
+                  <History size={15} />이 시점 조회
+                </button>
               </details>
             ))}
           {!state.reports.length && (
@@ -644,8 +692,10 @@ export function Records({
       type: '결산',
       turn: r.turn,
       date: r.date,
-      title: r.headline,
-      body: r.summary,
+      title: r.turn === 0
+        ? '개시 가용현금 ' + money.format(r.metrics.cash)
+        : '매출 ' + money.format(r.metrics.revenue) + ' · 영업이익 ' + money.format(r.metrics.operatingProfit),
+      body: r.headline + ' · ' + r.summary,
     })),
     ...state.decisions.map((d) => ({
       id: d.id,
@@ -676,10 +726,7 @@ export function Records({
   return (
     <section className="panel records-page timeline-panel">
       <div className="panel-heading">
-        <div>
-          <div className="eyebrow">COMPANY TIMELINE</div>
-          <h3>기업 연혁</h3>
-        </div>
+        <h3>기업 연혁 <small aria-live="polite">{entries.length.toLocaleString('ko-KR')}건</small></h3>
         <label className="search">
           <Search size={15} />
           <input
@@ -689,7 +736,7 @@ export function Records({
               setLimit(40)
             }}
             aria-label="이력 검색"
-            placeholder="기록 검색"
+            placeholder="제목, 내용, 날짜, 턴 검색"
           />
         </label>
       </div>
@@ -710,7 +757,7 @@ export function Records({
       {entries.slice(0, limit).map((r) => (
         <details className="record" key={r.type + r.id}>
           <summary>
-            <span className="chip timeline-kind">{r.type}</span>
+            <span className="chip timeline-kind" data-type={r.type}>{r.type}</span>
             <span>
               <b>{r.title}</b>
               <small>
@@ -844,7 +891,6 @@ export function HistoricalSnapshot({
   return (
     <Dialog
       title={'턴 ' + state.turn + ' · 과거 시점'}
-      eyebrow="HISTORICAL SNAPSHOT"
       onClose={onClose}
       footer={
         <button className="primary" onClick={() => onBranch(state.turn)}>

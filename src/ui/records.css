@@ -99,17 +99,269 @@
 .decision-workspace details[open] > summary > svg:last-child {
   transform: rotate(180deg);
 }
-.timeline-panel .timeline-kind {
-  min-width: 38px;
-  justify-content: center;
+.work-dialog .save-row {
+  padding-inline: 10px;
+}
+.work-dialog .save-row:has([aria-current]) {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+.work-dialog .save-row:last-child {
+  border-bottom: 0;
+}
+.work-dialog .save-label b {
+  flex-wrap: wrap;
+}
+.work-dialog .current-world {
+  --ink: var(--green);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.work-dialog .save-label small,
+.records-page .record small,
+.records-page .property-grid dt {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.work-dialog .save-label time {
+  white-space: nowrap;
+}
+.work-dialog .branch-form p,
+.records-page .property-grid dd,
+.formal-report p {
+  word-break: keep-all;
+}
+.work-dialog .branch-form strong {
+  color: var(--text);
+}
+.records-page {
+  container-type: inline-size;
+}
+.records-page .record summary,
+.records-page :is(h3, h4)[tabindex] {
+  scroll-margin-block-start: 12px;
+}
+.timeline-panel .record summary b {
+  display: block;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+.records-page .record summary:hover b {
+  color: var(--accent);
+}
+.records-page .record summary > svg {
+  flex: none;
+}
+.records-page .record p,
+.records-page .property-grid dd,
+.formal-report :is(p, li) {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.records-page .record p {
+  margin-block: 10px 14px;
+}
+.records-page .dossier-heading,
+.formal-report .report-heading,
+.timeline-panel .panel-heading {
+  flex-wrap: wrap;
+}
+.records-page .dossier-heading .button-row {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.formal-report .report-period {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 13px;
   color: var(--muted);
+}
+.formal-report .report-period b {
+  font-size: 12px;
+  color: var(--accent);
+}
+.report-switch {
+  display: flex;
+  gap: 5px;
+  max-width: 100%;
+}
+.report-switch select {
+  flex: 1;
+  font-size: 13px;
+}
+.formal-report .report-switch button {
+  width: var(--control-height);
+  flex: none;
+  padding: 0;
+}
+.report-switch button:disabled {
+  cursor: default;
+}
+.formal-report .summary-grid {
+  margin-block: 20px 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.formal-report .summary-grid > div {
+  background: var(--surface);
+  padding: 16px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.formal-report .summary-grid small,
+.formal-report .report-event small {
+  font-size: 13px;
+}
+.formal-report .summary-grid strong {
+  font-size: clamp(18px, 2.15cqi, 25px);
+}
+.report-change {
+  display: block;
+  margin-top: 9px;
+}
+.report-change b {
+  font-weight: 550;
+}
+.report-change .increase,
+.report-event .info {
+  color: var(--green);
+}
+.report-change .decrease,
+.report-event .critical {
+  color: var(--red);
+}
+.report-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.report-details section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.report-details h3 svg {
+  color: var(--accent);
+}
+.report-details ul {
+  padding-inline-start: 20px;
+  margin: 14px 0 0;
+  flex: 1;
+}
+.report-details li + li {
+  margin-block-start: 6px;
+}
+.report-event {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 16px;
+  width: 100%;
+}
+.report-event:only-of-type,
+.report-event p {
+  flex: 1;
+}
+.report-event + .report-event {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.report-event > div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: 600;
+}
+.report-event span {
+  font-size: 13px;
+  flex: none;
+}
+.report-event .warning {
+  color: var(--apricot-ink);
+}
+.report-event small,
+.report-details .secondary {
+  margin-top: 14px;
+}
+.report-event small {
+  display: block;
+}
+.timeline-panel .timeline-kind {
+  flex: none;
+  justify-content: center;
+  min-width: 44px;
+  padding-block: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  --ink: var(--blue-ink);
+}
+.timeline-kind[data-type='사건'] {
+  --ink: var(--apricot-ink);
+}
+.timeline-kind[data-type='결정'] {
+  --ink: var(--mint-ink);
+}
+.timeline-panel .panel-heading small {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.timeline-panel .panel-heading .search input {
+  width: 205px;
+  font-size: 13px;
+}
+.timeline-panel .tabs {
+  margin-top: 8px;
 }
 .timeline-panel .empty > button {
   margin-top: 4px;
 }
+@container (max-width: 650px) {
+  .report-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-switch,
+  .timeline-panel .search {
+    width: 100%;
+  }
+  .timeline-panel .panel-heading .search input {
+    width: 100%;
+  }
+}
+@container (max-width: 555px) {
+  .records-page.formal-report .summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .records-page.formal-report .summary-grid > div {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    text-align: right;
+    gap: 4px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: 12px;
+  }
+  .records-page.formal-report .summary-grid > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .records-page.formal-report .summary-grid strong {
+    margin: 0;
+  }
+  .report-change {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
 .decision-workspace .decision-batch.has-selection {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--header-height, 0px);
   z-index: 2;
   background: var(--bg);
   padding-block: 6px;
@@ -131,6 +383,18 @@
 .decision-workspace .proposal > button {
   flex: none;
   margin-inline-start: auto;
+}
+@media (max-width: 360px) {
+  .work-dialog .save-row {
+    display: grid;
+    grid-template-columns: auto 1fr 1fr;
+  }
+  .work-dialog .save-label {
+    grid-column: 2 / -1;
+  }
+  .work-dialog .save-row button:nth-of-type(2) {
+    grid-column: 2;
+  }
 }
 @media (max-width: 580px) {
   .work-dialog .save-row > .icon-btn {
@@ -155,30 +419,5 @@
   }
   .decision-workspace .agenda :is(summary, .text-link) {
     min-block-size: var(--control-height);
-  }
-  .records-page .formal-report .summary-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--surface);
-  }
-  .records-page .formal-report .summary-grid > div {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-  .records-page .formal-report .summary-grid > div + div {
-    border-block-start: 1px solid var(--line);
-  }
-  .records-page .formal-report .summary-grid strong {
-    margin: 0;
-    margin-inline-start: auto;
-    font-variant-numeric: tabular-nums;
   }
 }
