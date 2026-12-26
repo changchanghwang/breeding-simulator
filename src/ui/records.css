@@ -1,0 +1,184 @@
+.work-dialog {
+  overflow: hidden;
+}
+.work-dialog .dialog-inner {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  padding: 0;
+}
+.work-dialog .work-dialog-heading {
+  flex: none;
+  margin: 0;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.work-dialog .dialog-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px;
+}
+.dialog-content > p,
+.dialog-content > .field {
+  margin-bottom: 14px;
+}
+.work-dialog .work-dialog-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+}
+.work-dialog .work-dialog-footer :is(p, .notice) {
+  width: 100%;
+  margin: 0;
+}
+.work-dialog .save-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--green);
+}
+.work-dialog .branch-form {
+  margin: 0;
+  gap: 14px;
+}
+.work-dialog .branch-form .button-row {
+  justify-content: flex-end;
+}
+.work-dialog .save-row > .icon-btn,
+.work-dialog .work-dialog-heading > .icon-btn {
+  width: var(--control-height);
+  height: var(--control-height);
+  flex: none;
+}
+.work-dialog .save-label {
+  min-height: var(--control-height);
+}
+.work-dialog .save-row > .icon-btn {
+  display: inline-flex;
+  width: auto;
+  min-width: var(--control-height);
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.work-dialog :is(.primary, .secondary),
+.decision-workspace :is(.primary, .secondary),
+.records-page .secondary {
+  min-height: var(--control-height);
+}
+.work-dialog .snapshot-tabs {
+  position: sticky;
+  inset-block-start: -1px;
+  z-index: 1;
+  background: var(--panel);
+}
+.work-dialog .snapshot-tabs button,
+.records-page .tabs button,
+.decision-workspace .tabs button {
+  min-block-size: var(--control-height);
+}
+.records-page .record > summary,
+.decision-workspace .record > summary {
+  min-block-size: var(--control-height);
+}
+.records-page .record,
+.decision-workspace .record {
+  padding-block: 6px;
+}
+.records-page .record[open],
+.decision-workspace .record[open] {
+  padding-block-end: 14px;
+}
+.records-page .record[open] > summary > svg:last-child,
+.decision-workspace details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.timeline-panel .timeline-kind {
+  min-width: 38px;
+  justify-content: center;
+  color: var(--muted);
+}
+.timeline-panel .empty > button {
+  margin-top: 4px;
+}
+.decision-workspace .decision-batch.has-selection {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding-block: 6px;
+  box-shadow: 0 1px 0 var(--line);
+}
+.decision-workspace .agenda {
+  scroll-margin-block-start: calc(var(--control-height) + 20px);
+}
+.decision-workspace .agenda :is(summary, .text-link) {
+  min-block-size: 32px;
+}
+.decision-workspace .proposal {
+  flex-wrap: wrap;
+}
+.decision-workspace .proposal > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.decision-workspace .proposal > button {
+  flex: none;
+  margin-inline-start: auto;
+}
+@media (max-width: 580px) {
+  .work-dialog .save-row > .icon-btn {
+    flex-direction: column;
+    gap: 1px;
+    padding: 2px;
+  }
+  .work-dialog .work-dialog-heading,
+  .work-dialog .work-dialog-footer {
+    padding: 12px 15px;
+  }
+  .work-dialog .dialog-content {
+    padding: 14px 15px;
+  }
+  .work-dialog .snapshot-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  .work-dialog .snapshot-tabs button {
+    justify-content: center;
+  }
+  .decision-workspace .agenda :is(summary, .text-link) {
+    min-block-size: var(--control-height);
+  }
+  .records-page .formal-report .summary-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+  }
+  .records-page .formal-report .summary-grid > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .records-page .formal-report .summary-grid > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .records-page .formal-report .summary-grid strong {
+    margin: 0;
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+  }
+}

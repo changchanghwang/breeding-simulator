@@ -1,0 +1,404 @@
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  BellRing,
+  BriefcaseBusiness,
+  CalendarDays,
+  ChartColumnIncreasing,
+  ChevronRight,
+  CircleDollarSign,
+  Coins,
+  FileText,
+  Globe2,
+  Landmark,
+  Layers3,
+  MapPin,
+  Minus,
+  Network,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  UsersRound,
+  Wallet,
+  Waves,
+} from 'lucide-react'
+import type { GameState, Metrics } from '../domain'
+import { PerformanceChart, Sparkline } from './Charts'
+import { categoryLabels, periodLabels, statusLabels, type Page } from './navigation'
+
+export function Dashboard({
+  state,
+  preview,
+  navigate,
+  onNew,
+  busy,
+}: {
+  state: GameState
+  preview: boolean
+  navigate: (page: Page, targetId?: string) => void
+  onNew: () => void
+  busy: boolean
+}) {
+  const { metrics, scenario } = state
+  const fmt = new Intl.NumberFormat('ko-KR', {
+    notation: 'compact',
+    maximumFractionDigits: 2,
+    useGrouping: 'always',
+  })
+  const amountFmt = new Intl.NumberFormat('ko-KR', {
+    notation: 'compact',
+    maximumFractionDigits: 0,
+    useGrouping: 'always',
+  })
+  const symbol =
+    new Intl.NumberFormat('ko-KR', {
+      style: 'currency',
+      currency: scenario.currency,
+      currencyDisplay: 'narrowSymbol',
+    })
+      .formatToParts(0)
+      .find((part) => part.type === 'currency')?.value ?? scenario.currency
+  const pending = state.events
+    .filter((event) => !event.resolved)
+    .slice()
+    .reverse()
+  const projects = state.projects.filter(
+    (project) => project.status === 'active' || project.status === 'delayed',
+  )
+  const currentStage =
+    metrics.employees > 249
+      ? '대규모 조직'
+      : metrics.employees > 49
+        ? '확장기'
+        : metrics.employees > 9
+          ? '성장기'
+          : '초기 성장기'
+  const cards = [
+    { label: '가용현금', key: 'cash', icon: Wallet, color: 'violet' },
+    {
+      label: periodLabels[scenario.timeUnit] + ' 매출',
+      key: 'revenue',
+      icon: ChartColumnIncreasing,
+      color: 'blue',
+    },
+    { label: '영업이익', key: 'operatingProfit', icon: Coins, color: 'mint' },
+    { label: '임직원 수', key: 'employees', icon: UsersRound, color: 'apricot' },
+  ] as const
+  return (
+    <>
+      <section className="world-banner" aria-label="현재 시뮬레이션 세계">
+        <div className="world-content">
+          <div className="world-label">
+            <span className="world-pip" /> SIMULATION WORLD{' '}
+            {preview && <span className="sample-tag">예시 세계</span>}
+          </div>
+          <h2>{scenario.companyName}</h2>
+          <div className="world-details">
+            <span>
+              <BriefcaseBusiness size={13} />
+              {scenario.industry}
+            </span>
+            <i />
+            <span>
+              <MapPin size={13} />
+              {scenario.region || scenario.country}
+            </span>
+            <i />
+            <span>
+              <Layers3 size={13} />
+              {currentStage}
+            </span>
+          </div>
+          {preview && (
+            <button className="world-start" disabled={busy} onClick={onNew}>
+              내 시나리오 만들기 <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
+        <div className="world-status">
+          <i
+            className={
+              'dot ' +
+              (state.status === 'operating'
+                ? 'mint'
+                : state.status === 'bankrupt'
+                  ? 'danger'
+                  : 'apricot')
+            }
+          />
+          {statusLabels[state.status]}
+        </div>
+      </section>
+      <div className="kpi-grid">
+        {cards.map(({ label, key, icon: Icon, color }) => {
+          const value = metrics[key],
+            previous = state.reports.findLast(
+              (r) => r.turn < state.turn && (r.turn > 0 || key === 'cash' || key === 'employees'),
+            )?.metrics[key]
+          const difference = previous === undefined ? 0 : value - previous
+          const percent = previous ? Math.abs((difference / previous) * 100) : null
+          const Trend = difference > 0 ? ArrowUpRight : difference < 0 ? ArrowDownRight : Minus
+          const history = state.reports
+            .filter((r) => r.turn > 0)
+            .slice(-8)
+            .map((r) => r.metrics[key as keyof Metrics])
+          return (
+            <button
+              className={'kpi ' + color}
+              key={key}
+              title={
+                label +
+                ' ' +
+                value.toLocaleString('ko-KR') +
+                (key === 'employees' ? '명' : ' ' + scenario.currency)
+              }
+              onClick={() => navigate(key === 'employees' ? 'people' : 'finance')}
+            >
+              <div className="kpi-label">
+                <span className="kpi-icon">
+                  <Icon size={15} />
+                </span>
+                {label}
+              </div>
+              <strong>
+                {key === 'employees' ? (
+                  <>
+                    {value.toLocaleString()}
+                    <small>명</small>
+                  </>
+                ) : (
+                  <>
+                    {symbol}
+                    <span>
+                      {Math.abs(value) < 100000000 && Math.abs(value) >= 10000
+                        ? amountFmt.format(value)
+                        : fmt.format(value)}
+                    </span>
+                  </>
+                )}
+              </strong>
+              <div className="kpi-footer">
+                <span className={difference > 0 ? 'positive' : difference < 0 ? 'negative' : 'neutral'}>
+                  <Trend size={12} />
+                  {previous === undefined || (key !== 'employees' && percent === null)
+                    ? '—'
+                    : (difference > 0 ? '+' : difference < 0 ? '−' : '') +
+                      (key === 'employees'
+                        ? Math.abs(difference) + '명'
+                        : percent!.toFixed(1) + '%')}{' '}
+                  <small>전기 대비</small>
+                </span>
+                {history.length > 1 && <Sparkline values={history} color={'var(--' + color + '-ink)'} />}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+      <div className="dashboard-split">
+        <PerformanceChart state={state} />
+        <section className="panel decision-brief">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">DECISION QUEUE</div>
+              <h3>
+                결재 대기 <b className="count">{pending.length}</b>
+              </h3>
+            </div>
+            <button className="text-link" onClick={() => navigate('decisions')}>
+              전체 보기
+              <ChevronRight size={13} />
+            </button>
+          </div>
+          <div className="queue-list">
+            {pending.slice(0, 3).map((event) => {
+              const Icon =
+                event.category === 'people'
+                  ? UsersRound
+                  : event.category === 'opportunity'
+                    ? Sparkles
+                    : event.category === 'finance'
+                      ? Landmark
+                      : event.category === 'market'
+                        ? ChartColumnIncreasing
+                        : event.category === 'supply'
+                          ? Network
+                          : BellRing
+              return (
+                <button
+                  className="queue-item"
+                  key={event.id}
+                  onClick={() => navigate('decisions', event.id)}
+                >
+                  <span
+                    className={
+                      'queue-icon ' +
+                      (event.category === 'people'
+                        ? 'blue'
+                        : event.severity === 'critical'
+                          ? 'rose'
+                          : event.category === 'opportunity'
+                            ? 'violet'
+                            : 'apricot')
+                    }
+                  >
+                    <Icon size={17} />
+                  </span>
+                  <span>
+                    <small>{categoryLabels[event.category]}</small>
+                    <b>{event.title}</b>
+                  </span>
+                  <ChevronRight size={14} />
+                </button>
+              )
+            })}
+            {!pending.length && (
+              <div className="empty">
+                <ShieldCheck size={26} />
+                <p>대기 중인 안건이 없습니다.</p>
+                <button className="text-link" onClick={() => navigate('decisions')}>
+                  경영 지시 작성 <ArrowRight size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+      <div className="dashboard-split lower">
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">WORLD SIGNALS</div>
+              <h3>세계 동향</h3>
+              <small className="muted">
+                {state.date} · {state.turn === 0 ? '시나리오 시작값' : '시뮬레이션 결과'}
+              </small>
+            </div>
+            <button className="text-link" onClick={() => navigate('market')}>
+              시장 보기
+              <ChevronRight size={13} />
+            </button>
+          </div>
+          <div className="signal-grid">
+            {[
+              {
+                label: '경제성장률',
+                value: state.economy.growth.toFixed(2) + '%',
+                icon: Globe2,
+                color: 'violet',
+              },
+              {
+                label: '물가상승률',
+                value: state.economy.inflation.toFixed(2) + '%',
+                icon: Waves,
+                color: 'apricot',
+              },
+              {
+                label: '기준금리',
+                value: state.economy.interest.toFixed(2) + '%',
+                icon: Landmark,
+                color: 'blue',
+              },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <div key={label}>
+                <span className="data-label">
+                  <Icon size={15} className={'ink-' + color} />
+                  {label}
+                </span>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </div>
+          <div className="signal-line">
+            <Radio size={14} />
+            {state.reports.at(-1)?.headline || '세계의 첫 회계기간이 시작되었습니다.'}
+          </div>
+        </section>
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <div className="eyebrow">OPERATIONS</div>
+              <h3>진행 중인 프로젝트</h3>
+            </div>
+            <button
+              className="icon-plain"
+              aria-label="프로젝트 전체 보기"
+              onClick={() => navigate('projects')}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          {projects.length ? (
+            projects.slice(0, 2).map((project) => (
+              <button
+                className="project-preview"
+                key={project.id}
+                onClick={() => navigate('projects', project.id)}
+              >
+                <span>
+                  <span>{project.name}</span>
+                  <b>{Math.round(project.progress)}%</b>
+                </span>
+                <progress max={100} value={project.progress} />
+              </button>
+            ))
+          ) : (
+            <div className="inline-empty">
+              <CalendarDays size={16} />
+              진행 중인 프로젝트가 없습니다.
+            </div>
+          )}
+        </section>
+      </div>
+      <section className="panel balance-overview">
+        <div className="panel-heading">
+          <div>
+            <div className="eyebrow">BALANCE &amp; OUTLOOK</div>
+            <h3>기업 재무 요약</h3>
+          </div>
+          <button className="text-link" onClick={() => navigate('finance')}>
+            재무제표
+            <ChevronRight size={13} />
+          </button>
+        </div>
+        <div className="balance-metrics">
+          {Object.entries({
+            총자산: metrics.assets,
+            총부채: metrics.liabilities,
+            '기업가치 추정': metrics.valuation,
+            '최근 1년 매출': metrics.annualRevenue,
+            현금흐름: metrics.cashFlow,
+          }).map(([label, value]) => (
+            <div key={label}>
+              <small>{label}</small>
+              <b>
+                {symbol}
+                {fmt.format(value)}
+              </b>
+            </div>
+          ))}
+        </div>
+        {!!state.reports.at(-1)?.risks.length && (
+          <div className="signal-line">
+            <BellRing size={14} />
+            {state.reports.at(-1)!.risks.join(' · ')}
+          </div>
+        )}
+      </section>
+      <footer className="dashboard-foot">
+        <span>
+          <ShieldCheck size={13} />
+          엔진 검증 재무 데이터
+        </span>
+        <span>
+          <FileText size={13} />
+          {state.ledger.length.toLocaleString()}건의 거래
+        </span>
+        <span>
+          <CircleDollarSign size={13} />
+          {scenario.currency}
+        </span>
+      </footer>
+    </>
+  )
+}

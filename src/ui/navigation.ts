@@ -1,0 +1,101 @@
+import {
+  LayoutDashboard,
+  Files,
+  ListChecks,
+  Landmark,
+  Building2,
+  UsersRound,
+  ChartNoAxesCombined,
+  FlaskConical,
+  Folders,
+  Warehouse,
+  ScrollText,
+  Archive,
+  History,
+  Settings2,
+} from 'lucide-react'
+
+export const navigation = [
+  {
+    label: '워크스페이스',
+    items: [
+      { id: 'dashboard', label: '경영 대시보드', icon: LayoutDashboard },
+      { id: 'reports', label: '경영보고서', icon: Files },
+      { id: 'decisions', label: '의사결정', icon: ListChecks },
+    ],
+  },
+  {
+    label: '기업 관리',
+    items: [
+      { id: 'finance', label: '재무 및 회계', icon: Landmark },
+      { id: 'divisions', label: '사업부', icon: Building2 },
+      { id: 'people', label: '인사 및 조직', icon: UsersRound },
+      { id: 'market', label: '시장 및 경쟁사', icon: ChartNoAxesCombined },
+      { id: 'research', label: '연구개발', icon: FlaskConical },
+      { id: 'projects', label: '프로젝트', icon: Folders },
+      { id: 'assets', label: '시설 및 자산', icon: Warehouse },
+      { id: 'contracts', label: '계약', icon: ScrollText },
+    ],
+  },
+  {
+    label: '기록',
+    items: [
+      { id: 'documents', label: '문서 보관함', icon: Archive },
+      { id: 'history', label: '기업 역사', icon: History },
+      { id: 'settings', label: '설정', icon: Settings2 },
+    ],
+  },
+] as const
+export type Page = (typeof navigation)[number]['items'][number]['id']
+export const categoryLabels = {
+  market: '시장 동향',
+  people: '인사·조직',
+  supply: '공급망',
+  opportunity: '사업 기회',
+  regulation: '규제·정책',
+  finance: '재무',
+  research: '연구개발',
+}
+export const statusLabels = {
+  operating: '정상 운영',
+  distressed: '유동성 경보',
+  bankrupt: '채무불이행',
+  restructuring: '구조조정',
+}
+export const periodLabels = { day: '일간', week: '주간', month: '월간', quarter: '분기' }
+export const accountLabels = {
+  cash: '가용현금',
+  restrictedCash: '사용제한 현금',
+  receivables: '매출채권',
+  inventory: '재고자산',
+  financialAssets: '금융자산',
+  land: '토지',
+  buildings: '건물',
+  equipment: '설비',
+  intangibles: '무형자산',
+  depreciation: '감가상각누계액',
+  debt: '차입금',
+  payables: '매입채무',
+  wagesPayable: '미지급급여',
+  interestPayable: '미지급이자',
+  deferredRevenue: '선수금',
+  leases: '리스부채',
+  taxPayable: '미지급세금',
+  grantLiability: '제한부 정부보조금',
+  equity: '납입자본',
+  openingEarnings: '기초 이익잉여금',
+  dividends: '배당',
+  sales: '매출',
+  costOfSales: '매출원가',
+  payroll: '급여',
+  benefits: '복리후생비',
+  overhead: '일반관리비',
+  rent: '임대료',
+  research: '연구개발비',
+  advertising: '광고비',
+  depreciationExpense: '감가상각비',
+  interest: '이자비용',
+  tax: '법인세',
+  otherIncome: '영업외수익',
+  otherExpense: '영업외비용',
+}
