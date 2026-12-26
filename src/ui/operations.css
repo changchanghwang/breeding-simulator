@@ -11,14 +11,14 @@
 .operations-workspace .panel > .secondary { min-block-size: var(--control-height); }
 .operations-workspace .record > summary {
   min-block-size: 44px;
-  padding-block: 10px;
+  padding-block: 14px;
 }
 .operations-workspace .record > summary > svg,
 .operations-workspace .record > summary > .push { flex-shrink: 0; }
 .operations-workspace .record > summary > .push + svg { margin-inline-start: 0; }
 .operations-workspace .record[open] > summary > svg:last-child { transform: rotate(180deg); }
 .operations-workspace .record > summary > .push { white-space: nowrap; }
-.operations-workspace .record > summary:focus-visible { outline-offset: -2px; }
+.operations-workspace .record > summary:focus-visible { outline-offset: -2px; border-radius: 6px; }
 .operations-workspace .record > summary { scroll-margin-block-start: 70px; }
 .operations-workspace .record > summary > span:has(+ .push) { min-width: 0; }
 .operations-workspace .record summary small { overflow-wrap: anywhere; }
@@ -100,3 +100,124 @@
 
 .finance-agreements { margin-top: 18px; }
 .finance-agreements h3 { margin-bottom: 10px; }
+
+.finance-context,
+.finance-context > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.finance-context { justify-content: space-between; }
+.finance-context > div:first-child { min-width: 0; flex: 1 1 14rem; }
+.finance-context > div:first-child b { font-size: 15px; font-weight: 620; }
+.finance-context > div:first-child span { font-size: 13px; color: var(--muted); }
+.finance-context .operation-control:has(form) { flex-basis: 100%; min-width: 0; }
+.finance-context .proposal-launcher button { flex-shrink: 0; }
+.finance-totals .panel strong { font-variant-numeric: tabular-nums; }
+.finance-totals .data-label { font-size: 13px; }
+.operations-workspace .loss { color: var(--red); }
+.operations-workspace .finance-tabs {
+  gap: clamp(12px, 2vw, 32px);
+  flex-wrap: wrap;
+}
+.operations-workspace .finance-tabs button,
+.decision-workspace .tabs button { font-size: 14px; }
+.operations-workspace .finance-tabs button:hover,
+.decision-workspace .tabs button:hover { color: var(--accent); }
+.operations-workspace .statement {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 0 24px;
+}
+.operations-workspace .table-scroll { border-radius: 7px; }
+.operations-workspace table { font-size: 13px; }
+.operations-workspace th { font-size: 12px; font-weight: 550; }
+.operations-workspace tbody tr:hover { background: var(--surface); }
+.statement tr:has(strong) {
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  font-weight: 630;
+}
+.statement tr strong { font-weight: inherit; }
+.statement td { padding-block: 10px; word-break: keep-all; }
+.statement .number-cell { width: 48%; }
+.statement .number-cell > span { font-size: inherit; }
+.operations-workspace .record summary small,
+.operations-workspace .property-grid dt,
+.decision-workspace .record small,
+.decision-workspace .proposal small,
+.decision-workspace .record-row small { font-size: 12px; }
+.operations-workspace .property-grid dd { font-size: 14px; font-variant-numeric: tabular-nums; }
+.operations-workspace .record summary:hover b { color: var(--accent); }
+.operations-workspace .chip { font-size: 12px; }
+
+.decision-workspace .directive form {
+  display: grid;
+  grid-template-columns: minmax(0, 26%) minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.decision-workspace .directive form > .field {
+  min-width: 0;
+  max-width: none;
+  font-size: 14px;
+}
+.decision-workspace .input-action { margin-top: 0; }
+.decision-workspace .input-action > button { flex-shrink: 0; }
+.decision-workspace .directive select { text-overflow: ellipsis; }
+.decision-workspace .batch-summary {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+}
+.batch-summary span { font-size: 13px; color: var(--muted); }
+.decision-workspace .batch-summary .text-link {
+  font-size: 13px;
+  color: var(--accent);
+  min-height: var(--control-height);
+}
+.decision-workspace .decision-batch > button { flex-shrink: 0; }
+.decision-workspace .agenda-meta { font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.decision-workspace .agenda-meta .chip { font-size: 12px; font-weight: 580; }
+.decision-workspace .attention { color: var(--apricot-ink); }
+.decision-workspace .agenda[data-severity=critical] {
+  border-color: color-mix(in srgb, var(--red) 65%, var(--line));
+}
+.decision-workspace .agenda p { margin-top: 6px; font-size: 14px; word-break: keep-all; }
+.decision-workspace .agenda-actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 5px;
+}
+.decision-workspace .agenda-actions details { margin: 0; }
+.decision-workspace .agenda-actions :is(summary, .text-link) { font-size: 13px; }
+.decision-workspace .agenda-actions .text-link { color: var(--accent); gap: 6px; }
+.decision-workspace .options { gap: 10px; margin: 12px 0 0; }
+.decision-workspace .options button { padding: 13px; gap: 12px; word-break: keep-all; }
+.decision-workspace .options button:not(:disabled):hover { border-color: var(--accent); }
+.decision-workspace .options button[aria-pressed=true] b {
+  color: var(--panel);
+  background: var(--accent);
+}
+.decision-workspace .options button > span { font-size: 14px; line-height: 1.45; font-weight: 590; }
+.decision-workspace .options small { font-size: 12px; font-weight: 445; }
+.decision-workspace .options + .field { margin-top: 16px; max-width: 24rem; }
+.decision-workspace .agenda .plan-warning { color: var(--red); font-size: 13px; }
+@media (max-width: 590px) {
+  .operations-workspace .finance-tabs { gap: 4px; }
+}
+@media (max-width: 720px) {
+  .operations-workspace .finance-tabs button,
+  .decision-workspace .tabs button { font-size: 13px; }
+  .decision-workspace .directive form { grid-template-columns: minmax(0, 1fr); }
+  .finance-context > div:first-child { flex-basis: 100%; justify-content: space-between; }
+  .finance-context .operation-control { width: 100%; }
+  .finance-context .proposal-launcher select { flex: 1; }
+  .decision-workspace .batch-summary { gap: 4px 8px; }
+  .decision-workspace .batch-summary .text-link:has(+ span) { min-height: 32px; }
+  .decision-workspace .batch-summary span { font-size: 12px; }
+  .decision-workspace .agenda-actions :is(summary, .text-link) { font-size: 12px; }
+}

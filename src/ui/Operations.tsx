@@ -5,12 +5,14 @@ import {
   BriefcaseBusiness,
   Check,
   ChevronDown,
-  CircleDollarSign,
   FileClock,
   Folders,
+  Landmark,
   Layers,
   Plus,
+  Scale,
   Search,
+  Wallet,
 } from 'lucide-react'
 import type { GameState, Intent } from '../domain'
 import { gameMaster, type IndustryQuestion } from '../ai'
@@ -536,73 +538,87 @@ export function Finance({
   state,
   approve,
   busy,
+  initialTab = '재무상태표',
 }: {
   state: GameState
   approve: Approve
   busy: boolean
+  initialTab?: '재무상태표' | '손익계산서' | '대출·지원금'
 }) {
-  const [tab, setTab] = useState('재무상태표'),
+  const [tab, setTab] = useState<string>(initialTab),
     [limit, setLimit] = useState(60),
     [query, setQuery] = useState('')
   const m = state.metrics,
-    closed = state.reports.at(-1)?.metrics || m,
+    report = state.reports.at(-1),
+    closed = report?.metrics ?? m,
     currency = new Intl.NumberFormat('ko-KR', {
       style: 'currency',
       currency: state.scenario.currency,
       maximumFractionDigits: 0,
     })
-  const sections: Record<string, [string, number][]> = {
+  const sections: Record<string, [string, number, boolean?][][]> = {
     재무상태표: [
-      ['자산총계', m.assets],
-      ...(
-        [
-          'cash',
-          'restrictedCash',
-          'receivables',
-          'inventory',
-          'financialAssets',
-          'land',
-          'buildings',
-          'equipment',
-          'intangibles',
-          'depreciation',
-        ] as const
-      ).map((k) => [accountLabels[k], state.accounts[k]] as [string, number]),
-      ['부채총계', m.liabilities],
-      ...(
-        [
-          'debt',
-          'payables',
-          'wagesPayable',
-          'interestPayable',
-          'deferredRevenue',
-          'leases',
-          'taxPayable',
-          'grantLiability',
-        ] as const
-      ).map((k) => [accountLabels[k], -state.accounts[k]] as [string, number]),
-      ['자본총계', m.equity],
-      ['부채 및 자본총계', m.liabilities + m.equity],
+      [
+        ['자산총계', m.assets, true],
+        ...(
+          [
+            'cash',
+            'restrictedCash',
+            'receivables',
+            'inventory',
+            'financialAssets',
+            'land',
+            'buildings',
+            'equipment',
+            'intangibles',
+            'depreciation',
+          ] as const
+        ).map((k) => [accountLabels[k], state.accounts[k]] as [string, number]),
+      ],
+      [
+        ['부채총계', m.liabilities, true],
+        ...(
+          [
+            'debt',
+            'payables',
+            'wagesPayable',
+            'interestPayable',
+            'deferredRevenue',
+            'leases',
+            'taxPayable',
+            'grantLiability',
+          ] as const
+        ).map((k) => [accountLabels[k], -state.accounts[k]] as [string, number]),
+        ['자본총계', m.equity, true],
+        ['부채 및 자본총계', m.liabilities + m.equity, true],
+      ],
     ],
     손익계산서: [
-      ['매출', closed.revenue],
-      ['매출원가', closed.revenue - closed.grossProfit],
-      ['매출총이익', closed.grossProfit],
-      ['영업비용', closed.grossProfit - closed.operatingProfit],
-      ['영업이익', closed.operatingProfit],
-      ['기타 영업외손익', closed.netProfit + closed.tax + closed.interest - closed.operatingProfit],
-      ['이자비용', closed.interest],
-      ['법인세', closed.tax],
-      ['당기순이익', closed.netProfit],
+      [
+        ['매출', closed.revenue],
+        ['매출원가', closed.revenue - closed.grossProfit],
+        ['매출총이익', closed.grossProfit, true],
+        ['영업비용', closed.grossProfit - closed.operatingProfit],
+        ['영업이익', closed.operatingProfit, true],
+        [
+          '기타 영업외손익',
+          closed.netProfit + closed.tax + closed.interest - closed.operatingProfit,
+        ],
+        ['이자비용', closed.interest],
+        ['법인세', closed.tax],
+        ['당기순이익', closed.netProfit, true],
+      ],
     ],
     현금흐름표: [
-      ['기초 현금 (제한 현금 포함)', closed.cash + closed.restrictedCash - closed.cashFlow],
-      ['영업활동 현금흐름', closed.operatingCashFlow],
-      ['투자활동 현금흐름', closed.investingCashFlow],
-      ['재무활동 현금흐름', closed.financingCashFlow],
-      ['현금 순증감', closed.cashFlow],
-      ['기말 가용현금', closed.cash],
-      ['기말 사용제한 현금', closed.restrictedCash],
+      [
+        ['기초 현금 (제한 현금 포함)', closed.cash + closed.restrictedCash - closed.cashFlow],
+        ['영업활동 현금흐름', closed.operatingCashFlow],
+        ['투자활동 현금흐름', closed.investingCashFlow],
+        ['재무활동 현금흐름', closed.financingCashFlow],
+        ['현금 순증감', closed.cashFlow, true],
+        ['기말 가용현금', closed.cash, true],
+        ['기말 사용제한 현금', closed.restrictedCash],
+      ],
     ],
   }
   const sourceNames = new Map<string, string>([
@@ -628,31 +644,50 @@ export function Finance({
   return (
     <div className="stack operations-workspace">
       <div className="summary-grid finance-totals">
-        {[
-          ['총자산', m.assets],
-          ['총부채', m.liabilities],
-          ['자본총계', m.equity],
-        ].map(([label, value]) => (
+        {(
+          [
+            ['총자산', m.assets, Wallet, 'var(--blue-ink)'],
+            ['총부채', m.liabilities, Landmark, 'var(--apricot-ink)'],
+            ['자본총계', m.equity, Scale, 'var(--mint-ink)'],
+          ] as const
+        ).map(([label, value, Icon, color]) => (
           <div className="panel" key={label}>
             <span className="data-label">
-              <CircleDollarSign size={15} />
+              <Icon size={16} color={color} />
               {label}
             </span>
-            <strong>{currency.format(Number(value))}</strong>
+            <strong className={value < 0 ? 'loss' : undefined}>{currency.format(value)}</strong>
           </div>
         ))}
       </div>
-      <ActionForm
-        key={state.status === 'bankrupt' ? 'recovery' : 'finance'}
-        state={state}
-        kinds={
-          state.status === 'bankrupt'
-            ? ['restructure']
-            : ['loan', 'equity', 'investment', 'dividend', 'restructure']
-        }
-        approve={approve}
-        busy={busy}
-      />
+      <div className="finance-context">
+        <div>
+          <b>
+            {state.scenario.businessOperators
+              ? state.scenario.founder + ' 사업자 장부'
+              : state.scenario.companyName}
+          </b>
+          <span>
+            {tab === '손익계산서' || tab === '현금흐름표'
+              ? report
+                ? report.startDate + ' ~ ' + report.date + ' 결산'
+                : state.date + ' 개시 기준'
+              : state.date + ' 기준'}{' '}
+            · {state.scenario.currency}
+          </span>
+        </div>
+        <ActionForm
+          key={state.status === 'bankrupt' ? 'recovery' : 'finance'}
+          state={state}
+          kinds={
+            state.status === 'bankrupt'
+              ? ['restructure']
+              : ['loan', 'equity', 'investment', 'dividend', 'restructure']
+          }
+          approve={approve}
+          busy={busy}
+        />
+      </div>
       <section className="panel">
         <div className="tabs finance-tabs" role="group" aria-label="재무 자료">
           {[...Object.keys(sections), '거래 원장', '주주 명부', '대출·지원금'].map((k) => (
@@ -789,18 +824,24 @@ export function Finance({
             )}
           </>
         ) : (
-          <DataTable
-            headers={[
-              '계정과목',
-              (tab === '재무상태표' ? '현재 잔액' : '최근 결산') +
-                ' · ' +
-                state.date +
-                ' · ' +
-                state.scenario.currency,
-            ]}
-            numericColumns={[1]}
-            rows={sections[tab].map(([label, value]) => [label, currency.format(value || 0)])}
-          />
+          <div className="statement">
+            {sections[tab].map((group, i) => (
+              <DataTable
+                key={group[0][0]}
+                headers={[
+                  tab === '재무상태표' ? (i ? '부채와 자본' : '자산') : '계정과목',
+                  tab === '재무상태표' ? '현재 잔액' : report ? '최근 결산' : '개시 금액',
+                ]}
+                numericColumns={[1]}
+                rows={group.map(([label, value, total]) => [
+                  total ? <strong>{label}</strong> : label,
+                  <span className={value < 0 ? 'loss' : value === 0 ? 'muted' : undefined}>
+                    {currency.format(value || 0)}
+                  </span>,
+                ])}
+              />
+            ))}
+          </div>
         )}
       </section>
     </div>
@@ -869,7 +910,6 @@ export function Operations({
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <div className="eyebrow">PEOPLE DIRECTORY</div>
               <h3>
                 직원 명부 <b className="count">{staff.length}</b>
               </h3>
@@ -947,7 +987,6 @@ export function Operations({
       <div className="stack operations-workspace">
         <ActionForm state={state} kinds={['acquisition']} approve={approve} busy={busy} />
         <section className="panel">
-          <div className="eyebrow">ECONOMIC INDICATORS</div>
           <h3>경제 및 시장 지표</h3>
           <p className="muted">
             {state.date} 기준 · {state.turn === 0
@@ -979,7 +1018,6 @@ export function Operations({
           </dl>
         </section>
         <section className="panel">
-          <div className="eyebrow">COMPETITIVE LANDSCAPE</div>
           <h3>경쟁사</h3>
           {state.competitors.map((c) => (
             <details className="record" key={c.id}>
@@ -1039,7 +1077,6 @@ export function Operations({
         <IndustryRegistry state={state} />
         {state.divisions.map((d) => (
           <section className="panel" key={d.id}>
-            <div className="eyebrow">BUSINESS DIVISION</div>
             <h3>
               <Layers size={18} />
               {d.name}
@@ -1095,7 +1132,6 @@ export function Operations({
         <ActionForm state={state} kinds={['asset', 'investment']} approve={approve} busy={busy} />
         {planRegister}
         <section className="panel">
-          <div className="eyebrow">ASSET REGISTER</div>
           <h3>시설 및 자산 장부</h3>
           <DataTable
             numericColumns={[1]}
@@ -1128,7 +1164,6 @@ export function Operations({
           busy={busy}
         />
         <section className="panel">
-          <div className="eyebrow">CONTRACT REGISTER</div>
           <h3>계약 원부</h3>
           {state.contracts.map((c) => (
             <details className="record" key={c.id}>
@@ -1174,7 +1209,6 @@ export function Operations({
         busy={busy}
       />
       <section className="panel" ref={projectList}>
-        <div className="eyebrow">PROJECT PORTFOLIO</div>
         <h3>
           프로젝트 포트폴리오 <b className="count">{projects.length}</b>
         </h3>
@@ -1247,7 +1281,6 @@ export function Operations({
       </section>
       {page === 'research' && (
         <section className="panel">
-          <div className="eyebrow">TECHNOLOGY</div>
           <h3>보유 기술</h3>
           <p>{state.scenario.technologies.join(' · ') || '등록된 초기 보유 기술이 없습니다.'}</p>
         </section>

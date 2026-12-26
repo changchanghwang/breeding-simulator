@@ -14,6 +14,8 @@ import { gameMaster } from '../ai'
 import { GameEngine, type GameState, type Intent } from '../domain'
 import { categoryLabels } from './navigation'
 import { WorldClock } from '../domain/world'
+export const eventPriority = { critical: 2, warning: 1, info: 0 }
+const budgetKinds = ['project', 'research', 'expansion', 'asset']
 export type Approval = { eventId?: string; intent: Intent }
 export type Approve = (batch: Approval[]) => Promise<boolean>
 export const intentLabels: Record<Intent['kind'], string> = {
@@ -85,8 +87,11 @@ function DecisionTerms({
               ? '변경 후 총계약금액 '
               : draft.kind === 'policy'
                 ? '월 예산 한도 '
-                : '제안 금액 ') + budget.format(draft.amount),
-    draft.kind === 'price' && '가격 변동 ' + ((draft.value ?? 0) > 0 ? '+' : '') + draft.value + '%',
+                : budgetKinds.includes(draft.kind)
+                  ? '사업 예산 '
+                  : '제안 금액 ') + budget.format(draft.amount),
+    draft.kind === 'price' &&
+      '가격 변동 ' + ((draft.value ?? 0) > 0 ? '+' : '') + draft.value + '%',
     draft.kind === 'policy' &&
       draft.policy &&
       {
@@ -113,7 +118,8 @@ function DecisionTerms({
         draft.duration +
         '개월',
     draft.ownerId &&
-      '담당자 ' + (state.employees.find((person) => person.id === draft.ownerId)?.name ?? draft.ownerId),
+      '담당자 ' +
+        (state.employees.find((person) => person.id === draft.ownerId)?.name ?? draft.ownerId),
     draft.prerequisiteId &&
       '선행 프로젝트 ' +
         (state.projects.find((project) => project.id === draft.prerequisiteId)?.name ??
@@ -123,7 +129,16 @@ function DecisionTerms({
   ]
   return (
     <small>
-      {[...terms, direct ? '승인하면 엔진이 실행 가능성을 검토합니다.' : intentLabels[draft.kind]]
+      {[
+        ...terms,
+        direct
+          ? '승인하면 엔진이 실행 가능성을 검토합니다.'
+          : draft.kind === 'hold'
+            ? '추가 조치 없이 안건 종료'
+            : draft.kind === 'information'
+              ? '자료를 확인한 뒤 다시 결정'
+              : intentLabels[draft.kind],
+      ]
         .filter(Boolean)
         .join(' · ')}
     </small>
@@ -162,22 +177,34 @@ export function Decisions({
   const nextReviewMonth = WorldClock.afterMonths(state.date, 1).slice(0, 7)
   const pending = state.events
     .filter((event) => !event.resolved)
-    .slice()
     .reverse()
+    .sort((a, b) => eventPriority[b.severity] - eventPriority[a.severity])
   const visibleCount = Math.max(agendaLimit, pending.findIndex((e) => e.id === focusedEvent) + 1)
   useEffect(() => {
     setSelection({})
   }, [state.turn, state.decisions.length])
   useEffect(() => {
-    if (focusedEvent) document.getElementById('agenda-' + focusedEvent)?.focus({ preventScroll: false })
+    if (focusedEvent)
+      document.getElementById('agenda-' + focusedEvent)?.focus({ preventScroll: false })
   }, [focusedEvent, tab])
   const selected = pending.filter((e) => selection[e.id])
-  const invalidPlan = selected.some((event) => {
+  const projectBudget = selected.reduce((sum, event) => {
+    const intent = selection[event.id]
+    return budgetKinds.includes(intent.kind) ? sum + (intent.amount ?? 0) : sum
+  }, 0)
+  const invalidPlans = selected.filter((event) => {
     const intent = selection[event.id]
     if (intent.kind !== 'planReview') return false
-    if (intent.reviewAction === 'defer') return !intent.reviewMonth || intent.reviewMonth <= state.date.slice(0, 7)
+    if (intent.reviewAction === 'defer')
+      return !intent.reviewMonth || intent.reviewMonth <= state.date.slice(0, 7)
     const plan = state.scenario.operatingPlans?.find((item) => item.id === event.operatingPlanId)
-    return plan?.quantity !== undefined && (intent.reviewQuantity === undefined || !Number.isInteger(intent.reviewQuantity) || intent.reviewQuantity < 0 || intent.reviewQuantity > 100000)
+    return (
+      plan?.quantity !== undefined &&
+      (intent.reviewQuantity === undefined ||
+        !Number.isInteger(intent.reviewQuantity) ||
+        intent.reviewQuantity < 0 ||
+        intent.reviewQuantity > 100000)
+    )
   })
   const related = pending.find((event) => event.id === target)
   const effectiveTarget = related?.id ?? ''
@@ -212,10 +239,7 @@ export function Decisions({
               <span className="icon-tile violet">
                 <PenLine size={19} />
               </span>
-              <div>
-                <div className="eyebrow">EXECUTIVE DIRECTIVE</div>
-                <h3>직접 경영 지시</h3>
-              </div>
+              <h3>직접 경영 지시</h3>
             </div>
             <form
               onSubmit={async (e) => {
@@ -251,8 +275,8 @@ export function Decisions({
               }}
             >
               <label className="field">
-                관련 안건
                 <select
+                  aria-label="관련 안건"
                   value={effectiveTarget}
                   disabled={busy}
                   onChange={(e) => {
@@ -260,7 +284,7 @@ export function Decisions({
                     setReview(null)
                   }}
                 >
-                  <option value="">독립적인 경영 지시</option>
+                  <option value="">관련 안건 없음</option>
                   {pending.map((event) => (
                     <option key={event.id} value={event.id}>
                       {event.title}
@@ -277,7 +301,7 @@ export function Decisions({
                     setReview(null)
                   }}
                   maxLength={1500}
-                  placeholder="예: 품질 관리에 지속적으로 투자해 주세요"
+                  placeholder="예: 제품 가격 3% 인하"
                   aria-label="자유 입력 경영 지시"
                 />
                 <button className="primary" disabled={working || busy || !directive.trim()}>
@@ -322,13 +346,27 @@ export function Decisions({
               </div>
             )}
           </section>
-          <div className={'list-heading decision-batch' + (selected.length ? ' has-selection' : '')}>
-            <h3>
-              경영 안건 <b className="count">{pending.length}</b>
-            </h3>
+          <div
+            className={'list-heading decision-batch' + (selected.length ? ' has-selection' : '')}
+          >
+            <div className="batch-summary">
+              {selected.length ? (
+                <>
+                  <button className="text-link" disabled={busy} onClick={() => setSelection({})}>
+                    선택 해제
+                  </button>
+                  {projectBudget > 0 && <span>사업 예산 {budget.format(projectBudget)}</span>}
+                </>
+              ) : (
+                <>
+                  <h3>경영 안건</h3>
+                  <span>중요도순</span>
+                </>
+              )}
+            </div>
             <button
-              disabled={busy || !selected.length || invalidPlan}
-              className="secondary"
+              disabled={busy || !selected.length || invalidPlans.length > 0}
+              className={selected.length ? 'primary' : 'secondary'}
               onClick={async () => {
                 if (
                   await approve(
@@ -343,7 +381,13 @@ export function Decisions({
             </button>
           </div>
           {pending.slice(0, visibleCount).map((event) => (
-            <article className="panel agenda" key={event.id} id={'agenda-' + event.id} tabIndex={-1}>
+            <article
+              className="panel agenda"
+              data-severity={event.severity}
+              key={event.id}
+              id={'agenda-' + event.id}
+              tabIndex={-1}
+            >
               <div className="agenda-meta">
                 <span
                   className={
@@ -357,41 +401,66 @@ export function Decisions({
                 >
                   {event.operatingPlanId ? '운영 일정' : categoryLabels[event.category]}
                 </span>
-                <span>
+                {event.severity === 'critical' && <b className="negative">긴급</b>}
+                {event.severity === 'warning' && <b className="attention">주의</b>}
+                <span className="push">
                   {event.date} · 턴 {event.turn}
                 </span>
-                {event.severity === 'critical' && <b className="negative">긴급</b>}
               </div>
               <h3>{event.title}</h3>
               <p>{event.description}</p>
               {event.response && <p className="notice">{event.response}</p>}
-              <details>
-                <summary>
-                  발생 배경과 영향 <ChevronDown size={14} />
-                </summary>
-                <p>
-                  {event.cause}{!event.operatingPlanId && ' · 예상 지속 ' + event.duration + '턴'} · {event.scope}
-                  {event.exposure && <> · {event.exposure}</>}
-                  {event.probability !== undefined && (
-                    <>
-                      {' '}
-                      · 판정 확률 {(event.probability * 100).toFixed(1)}% {event.probabilityBasis}
-                    </>
-                  )}
-                  {' · '}
-                  {state.employees.find((p) => p.id === event.actorId)?.name ??
-                    state.competitors.find((c) => c.id === event.actorId)?.name ??
-                    state.projects.find((p) => p.id === event.actorId)?.name ??
-                    state.contracts.find((c) => c.id === event.actorId)?.name ??
-                    (event.operatingPlanId ? event.actorId : '경영 환경')}
-                </p>
-              </details>
+              <div className="agenda-actions">
+                <details>
+                  <summary>
+                    발생 배경과 영향 <ChevronDown size={14} />
+                  </summary>
+                  <p>
+                    {event.cause}
+                    {!event.operatingPlanId && ' · 예상 지속 ' + event.duration + '턴'} ·{' '}
+                    {event.scope}
+                    {event.exposure && <> · {event.exposure}</>}
+                    {event.probability !== undefined && (
+                      <>
+                        {' '}
+                        · 판정 확률 {(event.probability * 100).toFixed(1)}% {event.probabilityBasis}
+                      </>
+                    )}
+                    {' · '}
+                    {state.employees.find((p) => p.id === event.actorId)?.name ??
+                      state.competitors.find((c) => c.id === event.actorId)?.name ??
+                      state.projects.find((p) => p.id === event.actorId)?.name ??
+                      state.contracts.find((c) => c.id === event.actorId)?.name ??
+                      (event.operatingPlanId ? event.actorId : '경영 환경')}
+                  </p>
+                </details>
+                {!event.operatingPlanId && (
+                  <button
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => {
+                      setTarget(event.id)
+                      setReview(null)
+                      document
+                        .querySelector<HTMLInputElement>('.directive .input-action input')
+                        ?.focus()
+                    }}
+                  >
+                    <Send size={14} />
+                    다른 조건 제안
+                  </button>
+                )}
+              </div>
               <div className="options">
                 {event.options.map((intent, index) => {
                   let prepared: Intent
                   try {
-                    prepared = GameEngine.prepareIntent(state, intent.reviewAction === 'defer'
-                      ? { ...intent, reviewMonth: nextReviewMonth } : intent)
+                    prepared = GameEngine.prepareIntent(
+                      state,
+                      intent.reviewAction === 'defer'
+                        ? { ...intent, reviewMonth: nextReviewMonth }
+                        : intent,
+                    )
                   } catch (error) {
                     return (
                       <button key={intent.id} disabled>
@@ -424,7 +493,13 @@ export function Decisions({
                       <b>{String.fromCharCode(65 + index)}</b>
                       <span>
                         {intent.title}
-                        <DecisionTerms intent={selection[event.id]?.id === intent.id ? selection[event.id] : prepared} state={state} budget={budget} />
+                        <DecisionTerms
+                          intent={
+                            selection[event.id]?.id === intent.id ? selection[event.id] : prepared
+                          }
+                          state={state}
+                          budget={budget}
+                        />
                       </span>
                       {selection[event.id]?.id === intent.id && <Check size={15} />}
                     </button>
@@ -432,35 +507,66 @@ export function Decisions({
                 })}
               </div>
               {selection[event.id]?.reviewAction === 'defer' && (
-                <label className="field">다시 확인할 월
-                  <input type="month" required disabled={busy} value={selection[event.id].reviewMonth ?? ''}
+                <label className="field">
+                  다시 확인할 월
+                  <input
+                    type="month"
+                    required
+                    disabled={busy}
+                    value={selection[event.id].reviewMonth ?? ''}
                     min={nextReviewMonth}
-                    onChange={(e) => setSelection({ ...selection, [event.id]: { ...selection[event.id], reviewMonth: e.target.value } })} />
+                    onChange={(e) =>
+                      setSelection({
+                        ...selection,
+                        [event.id]: { ...selection[event.id], reviewMonth: e.target.value },
+                      })
+                    }
+                  />
                 </label>
               )}
-              {selection[event.id]?.reviewAction === 'confirm' && event.options.some((option) => option.reviewQuantity !== undefined) && (
-                <label className="field">실제 확인 수량 ({state.scenario.operatingPlans?.find((plan) => plan.id === event.operatingPlanId)?.unit})
-                  <input type="number" required min={0} max={100000} step={1} disabled={busy} value={selection[event.id].reviewQuantity ?? ''}
-                    onChange={(e) => setSelection({ ...selection, [event.id]: { ...selection[event.id], reviewQuantity: e.target.value === '' ? undefined : e.target.valueAsNumber } })} />
-                </label>
+              {selection[event.id]?.reviewAction === 'confirm' &&
+                event.options.some((option) => option.reviewQuantity !== undefined) && (
+                  <label className="field">
+                    실제 확인 수량 (
+                    {
+                      state.scenario.operatingPlans?.find(
+                        (plan) => plan.id === event.operatingPlanId,
+                      )?.unit
+                    }
+                    )
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      max={100000}
+                      step={1}
+                      disabled={busy}
+                      value={selection[event.id].reviewQuantity ?? ''}
+                      onChange={(e) =>
+                        setSelection({
+                          ...selection,
+                          [event.id]: {
+                            ...selection[event.id],
+                            reviewQuantity:
+                              e.target.value === '' ? undefined : e.target.valueAsNumber,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                )}
+              {invalidPlans.includes(event) && (
+                <p className="plan-warning" role="alert">
+                  {selection[event.id].reviewAction === 'defer'
+                    ? '다음 달 이후의 날짜를 선택해 주세요.'
+                    : '실제 수량은 0~100,000 사이 정수로 입력해 주세요.'}
+                </p>
               )}
-              {!event.operatingPlanId && <button
-                className="text-link"
-                disabled={busy}
-                onClick={() => {
-                  setTarget(event.id)
-                  setReview(null)
-                  document.querySelector<HTMLInputElement>('.input-action input')?.focus()
-                }}
-              >
-                <Send size={13} />
-                다른 조건 제안
-              </button>}
             </article>
           ))}
           {pending.length > visibleCount && (
             <button className="secondary" onClick={() => setAgendaLimit(visibleCount + 24)}>
-              이전 안건 더 보기 ({pending.length - visibleCount}건 남음)
+              안건 더 보기 ({pending.length - visibleCount}건 남음)
             </button>
           )}
           {!pending.length && (
@@ -472,7 +578,6 @@ export function Decisions({
         </>
       ) : tab === '지속 정책' ? (
         <section className="panel">
-          <div className="eyebrow">COMPANY POLICIES</div>
           <h3>시행 중인 정책</h3>
           {state.policies.length ? (
             state.policies.map((policy) => (
@@ -491,16 +596,25 @@ export function Decisions({
           ) : (
             <div className="empty">
               <p>시행 중인 지속 정책이 없습니다.</p>
-              <button className="secondary" onClick={() => {
-                setTab('결재 대기')
-                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.directive .input-action input')?.focus())
-              }}><PenLine size={15} />정책 지시 작성</button>
+              <button
+                className="secondary"
+                onClick={() => {
+                  setTab('결재 대기')
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLInputElement>('.directive .input-action input')
+                      ?.focus(),
+                  )
+                }}
+              >
+                <PenLine size={15} />
+                정책 지시 작성
+              </button>
             </div>
           )}
         </section>
       ) : (
         <section className="panel">
-          <div className="eyebrow">DECISION LOG</div>
           <h3>결정 기록</h3>
           {state.decisions
             .slice(-recordLimit)
