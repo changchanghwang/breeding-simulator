@@ -1,0 +1,53 @@
+import { expect, test } from '@playwright/test'
+
+test('좁은 화면에서 자유 입력 오류와 경제 수치를 읽고 같은 줄의 버튼으로 계속할 수 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await page.getByRole('button', { name: '메뉴 열기' }).click()
+  await page.getByRole('button', { name: '새 시나리오', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '새 시뮬레이션' })
+  await dialog.getByRole('button', { name: /자유 입력/ }).click()
+  const review = dialog.getByRole('button', { name: '시나리오 검토', exact: true })
+  await review.click()
+  const story = dialog.getByRole('textbox', { name: '나와 회사의 배경' })
+  await expect(story).toBeFocused()
+  await expect(dialog.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(review).toBeInViewport({ ratio: 1 })
+  await story.fill('수원에서 소프트웨어 기업을 경영합니다.')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  const values = dialog.locator('.studio-bank-value')
+  await expect(values).toHaveCount(4)
+  const lines = await values.evaluateAll((entries) => entries.map((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return new Set(Array.from(range.getClientRects(), (rect) => rect.y)).size
+  }))
+  expect(lines).toEqual([1, 1, 1, 1])
+  const bounds = await dialog.locator('.studio-footer button').evaluateAll((buttons) =>
+    buttons.map((button) => ({ y: button.getBoundingClientRect().y, height: button.getBoundingClientRect().height })),
+  )
+  expect(bounds[0]).toEqual(bounds[1])
+  expect(bounds[0].height).toBeGreaterThanOrEqual(44)
+})
+
+test('다음과 이전을 키보드로 누르면 새 단계의 처음부터 제목과 입력 순서가 이어진다', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '새 시나리오', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '새 시뮬레이션' })
+  await dialog.getByRole('button', { name: /상세 설정/ }).click()
+  const next = dialog.getByRole('button', { name: '다음 단계', exact: true })
+  await next.click()
+  await next.click()
+  const scroll = dialog.locator('.studio-scroll')
+  await scroll.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  expect(await scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(100)
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('heading', { name: '기업의 초기 상태' })).toBeFocused()
+  expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0)
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('textbox', { name: '기업명', exact: true })).toBeFocused()
+  await dialog.getByRole('button', { name: '이전', exact: true }).press('Enter')
+  await expect(dialog.getByRole('heading', { name: '세계와 경제' })).toBeFocused()
+  expect(await scroll.evaluate((element) => element.scrollTop)).toBe(0)
+})
