@@ -83,12 +83,12 @@ test('금액만 바꾼 계약은 원래 만기를 유지하며 변경된 총액�
   await expect(contract.locator('p').first()).toContainText('140,000,000')
 })
 
-test('좁은 화면에서는 보이는 메뉴만 키보드로 이동하며 닫으면 호출 위치로 돌아온다', async ({ page }) => {
+test('좁은 화면에서는 보이는 메뉴만 키보드로 이동하며 닫으면 호출 위치로 돌아온다', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '오르빗 랩스' })).toBeVisible()
   const menu = page.getByRole('button', { name: '메뉴 열기' })
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
   await expect(menu).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('navigation').getByRole('button', { name: '경영 대시보드' })).toBeFocused()

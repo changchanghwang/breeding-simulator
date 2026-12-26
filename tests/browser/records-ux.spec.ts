@@ -37,7 +37,7 @@ test('백업 오류와 완료 안내를 저장 창에서 확인하고 분기 대
   await page.getByRole('button', { name: '저장된 세계', exact: true }).click()
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '분기 검수 백업 내보내기' }).click()
-  expect((await download).suggestedFilename()).toContain('분기 검수')
+  expect((await download).suggestedFilename().normalize('NFC')).toContain('분기 검수')
   await expect(dialog.getByRole('status')).toContainText('분기 검수')
   const split = dialog.getByRole('button', { name: '분기 검수 분기', exact: true })
   await split.click()

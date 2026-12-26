@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test'
 
 test('금액을 입력 중에 묶어 표시하고 붙여넣기·중간 편집·빈 값과 범위를 처리한다', async ({
   page,
-  context,
 }) => {
   await page.goto('/')
   await page.getByRole('button', { name: '새 시나리오', exact: true }).click()
@@ -21,17 +20,21 @@ test('금액을 입력 중에 묶어 표시하고 붙여넣기·중간 편집·�
   await cash.evaluate((node: HTMLInputElement) => node.setSelectionRange(1, 1))
   await cash.press('Delete')
   await expect(cash).toHaveValue('134,567')
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await page.evaluate(() => navigator.clipboard.writeText(' ₩1,260,345 '))
-  await cash.press('ControlOrMeta+a')
-  await cash.press('ControlOrMeta+v')
-  await expect(cash).toHaveValue('1,260,345')
-  await ['-12', '1,50'].reduce(async (previous, invalid) => {
+  const company = dialog.getByRole('textbox', { name: '기업명', exact: true })
+  const originalName = await company.inputValue()
+  await [' ₩1,260,345 ', '-12', '1,50'].reduce(async (previous, value, index) => {
     await previous
-    await page.evaluate((amount) => navigator.clipboard.writeText(amount), invalid)
+    await company.fill(value)
+    await company.press('ControlOrMeta+a')
+    await company.press('ControlOrMeta+c')
+    await company.fill(originalName)
     await cash.press('ControlOrMeta+a')
     await cash.press('ControlOrMeta+v')
-    await expect(cash).toHaveValue(invalid)
+    if (!index) {
+      await expect(cash).toHaveValue('1,260,345')
+      return
+    }
+    await expect(cash).toHaveValue(value)
     await expect(cash).toHaveAttribute('aria-invalid', 'true')
     await dialog.getByRole('button', { name: '시나리오 검토', exact: true }).click()
     await expect(cash).toBeFocused()
@@ -64,9 +67,7 @@ test('금액을 입력 중에 묶어 표시하고 붙여넣기·중간 편집·�
 
 test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 예산을 통화 기준 정수로 저장한다', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
   await page.getByRole('button', { name: '새 시나리오', exact: true }).click()
   const studio = page.getByRole('dialog')
@@ -87,7 +88,8 @@ test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 �
   await next.click()
   await studio.getByLabel('기업명', { exact: true }).fill('검증 재단')
   await studio.getByLabel('가용현금', { exact: true }).fill('250000')
-  await studio.getByLabel('계약명', { exact: true }).fill('정기 납품')
+  const contractName = studio.getByLabel('계약명', { exact: true })
+  await contractName.fill('정기 납품')
   await studio.getByLabel('계약 상대방', { exact: true }).fill('구매처')
   await studio.getByLabel(/원계약액/).fill('45000')
   await studio.getByLabel('계약 개시일', { exact: true }).fill('2025-11-01')
@@ -96,7 +98,10 @@ test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 �
   await studio.getByLabel(/미이행분 선수금/).fill('10000')
   await expect(studio.getByLabel(/잔여 미이행 계약액/)).toHaveValue('32,000')
   const contractAmount = studio.getByLabel(/원계약액/)
-  await page.evaluate(() => navigator.clipboard.writeText('1.5'))
+  await contractName.fill('1.5')
+  await contractName.press('ControlOrMeta+a')
+  await contractName.press('ControlOrMeta+c')
+  await contractName.fill('정기 납품')
   await contractAmount.press('ControlOrMeta+a')
   await contractAmount.press('ControlOrMeta+v')
   await studio.getByRole('button', { name: '계약 등록', exact: true }).click()
@@ -107,7 +112,10 @@ test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 �
   await contractAmount.fill('45000')
   await studio.getByRole('button', { name: '계약 등록', exact: true }).click()
   await studio.getByRole('button', { name: '정기 납품 계약 수정' }).click()
-  await page.evaluate(() => navigator.clipboard.writeText('45,25'))
+  await contractName.fill('45,25')
+  await contractName.press('ControlOrMeta+a')
+  await contractName.press('ControlOrMeta+c')
+  await contractName.fill('정기 납품')
   await contractAmount.press('ControlOrMeta+a')
   await contractAmount.press('ControlOrMeta+v')
   await studio.getByRole('button', { name: '계약 수정 저장', exact: true }).click()
@@ -119,12 +127,16 @@ test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 �
   await studio.getByLabel('대출 잔액', { exact: true }).fill('4200')
   await expect(studio.getByLabel('대출 잔액', { exact: true })).toHaveValue('4,200')
   await next.click()
-  await studio.getByLabel('이름', { exact: true }).fill('김규리')
+  const employee = studio.getByLabel('이름', { exact: true })
+  await employee.fill('김규리')
   await studio.getByLabel('직책', { exact: true }).selectOption('연구원')
   await studio.getByLabel('연봉', { exact: true }).fill('47000')
   await expect(studio.getByLabel('연봉', { exact: true })).toHaveValue('47,000')
   const salary = studio.getByLabel('연봉', { exact: true })
-  await page.evaluate(() => navigator.clipboard.writeText('-47000'))
+  await employee.fill('-47000')
+  await employee.press('ControlOrMeta+a')
+  await employee.press('ControlOrMeta+c')
+  await employee.fill('김규리')
   await salary.press('ControlOrMeta+a')
   await salary.press('ControlOrMeta+v')
   await studio.getByRole('button', { name: '직원 추가' }).click()
@@ -179,18 +191,19 @@ test('상세 선택에서 직접 정의를 보존하고 계약·인력·산업 �
 
 test('잘못 붙여넣거나 지운 대출 금액은 승인되지 않고 다시 입력한 금액만 저장한다', async ({
   page,
-  context,
 }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
   await page.getByRole('navigation').getByRole('button', { name: '재무 및 회계' }).click()
   await page.getByRole('button', { name: '대출 신청 제안' }).click()
   const form = page.locator('.action-form')
-  await form.getByLabel('안건명').fill('재입력 대출 검증')
+  const title = form.getByLabel('안건명')
   const amount = form.getByLabel(/금액/)
   const approve = form.getByRole('button', { name: '승인', exact: true })
   await amount.fill('12345')
-  await page.evaluate(() => navigator.clipboard.writeText('1.5'))
+  await title.fill('1.5')
+  await title.press('ControlOrMeta+a')
+  await title.press('ControlOrMeta+c')
+  await title.fill('재입력 대출 검증')
   await amount.press('ControlOrMeta+a')
   await amount.press('ControlOrMeta+v')
   await approve.click()
